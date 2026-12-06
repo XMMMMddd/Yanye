@@ -80,6 +80,29 @@ import QuartzCore
             hostView()?.isHidden == true
         }
         print("PASS caret hides on resignFirstResponder")
+
+        // Verify vertical alignment at soft-wrapped line ends and trailing empty lines.
+        window.makeFirstResponder(editor)
+        let wrapped = String(repeating: "word ", count: 30) + "direct by MRcML-Family.\n"
+        editor.replace(NSRange(location: 0, length: editor.textStorage!.length), with: wrapped)
+        let directLoc = (editor.string as NSString).range(of: "direct").location
+        editor.setSelectedRange(NSRange(location: directLoc + 2, length: 0))
+        try await wait("caret on wrapped line") { hostView()?.isHidden == false }
+        let midLineTop = editor.fittedInsertionRect(NSRect(x: 100, y: editor.textContainerOrigin.y, width: 1, height: 24)).minY
+
+        let manager = editor.layoutManager!
+        let directGlyph = manager.glyphIndexForCharacter(at: directLoc)
+        let directLine = manager.lineFragmentRect(forGlyphAt: directGlyph, effectiveRange: nil)
+        let endOfWrappedLine = NSRect(x: 200, y: editor.textContainerOrigin.y + directLine.minY, width: 1, height: directLine.height)
+        // Simulate upstream affinity where selectedRange points to "by" on the next line.
+        let byLoc = (editor.string as NSString).range(of: "by MRcML").location
+        editor.setSelectedRange(NSRange(location: byLoc, length: 0))
+        let wrappedEndTop = editor.fittedInsertionRect(endOfWrappedLine).minY
+        let expectedWrappedTop = editor.textContainerOrigin.y + directLine.minY + manager.location(forGlyphAt: directGlyph).y - (editor.typingAttributes[.font] as! NSFont).capHeight
+        precondition(abs(wrappedEndTop - expectedWrappedTop.rounded()) < 0.5, "Wrapped-line end caret drifted: \(wrappedEndTop) vs \(expectedWrappedTop)")
+        let extraTop = editor.fittedInsertionRect(NSRect(x: 30, y: editor.textContainerOrigin.y + 120, width: 1, height: 24)).minY
+        precondition(abs((extraTop - 120) - (midLineTop)) < 0.5, "Trailing empty line caret drifted: \(extraTop - 120) vs \(midLineTop)")
+        print("PASS caret vertical alignment on soft-wrapped ends and empty lines")
     }
 
     struct Failure: Error, CustomStringConvertible { let description: String; init(_ description: String) { self.description = description } }

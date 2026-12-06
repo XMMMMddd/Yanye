@@ -233,21 +233,51 @@ final class ManuscriptTextView: NSTextView {
         guard let font = typingAttributes[.font] as? NSFont else { return rect }
         let height = min(rect.height, ceil(font.capHeight - font.descender))
         guard height > 0, height < rect.height else { return rect }
-        var top = rect.midY - height / 2
+        let origin = textContainerOrigin
+        var baseline: CGFloat
+        if let layout = layoutManager {
+            let descentSpace = layout.defaultLineHeight(for: font) - layout.defaultBaselineOffset(for: font)
+            baseline = rect.maxY - descentSpace
+        } else {
+            baseline = rect.midY + height / 2 + font.descender
+        }
 
         let length = (string as NSString).length
-        if let layout = layoutManager, length > 0 {
-            let position = min(selectedRange().location, length)
-            let glyph = layout.glyphIndexForCharacter(at: min(position, length - 1))
-            if glyph < layout.numberOfGlyphs {
-                let line = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
-                let baseline = textContainerOrigin.y + line.minY + layout.location(forGlyphAt: glyph).y
-                if baseline > rect.minY, baseline <= rect.maxY {
-                    top = baseline - font.capHeight
+        if let layout = layoutManager, let container = textContainer, length > 0 {
+            let yInContainer = rect.midY - origin.y
+            let extra = layout.extraLineFragmentRect
+            let inExtraLine = extra.height > 0 && yInContainer >= extra.minY && yInContainer <= extra.maxY
+            if !inExtraLine {
+                let point = NSPoint(x: max(0, rect.minX - origin.x), y: yInContainer)
+                let position = min(selectedRange().location, length)
+                let candidate = layout.glyphIndexForCharacter(at: min(position, length - 1))
+                let glyph: Int
+                if candidate < layout.numberOfGlyphs {
+                    let candidateLine = layout.lineFragmentRect(forGlyphAt: candidate, effectiveRange: nil)
+                    if candidateLine.minY <= yInContainer, yInContainer <= candidateLine.maxY {
+                        glyph = candidate
+                    } else {
+                        // Upstream affinity at soft wraps and EOF points at the next line; look up the line at rect.
+                        glyph = layout.glyphIndex(for: point, in: container)
+                    }
+                } else {
+                    glyph = layout.glyphIndex(for: point, in: container)
+                }
+                if glyph < layout.numberOfGlyphs {
+                    let line = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+                    let glyphY = layout.location(forGlyphAt: glyph).y
+                    // Blank "\n" lines report glyphY == line.height; keep the font's typographic baseline there.
+                    if line.minY <= yInContainer, yInContainer <= line.maxY, glyphY > 0, glyphY < line.height - 0.5 {
+                        let lineBaseline = origin.y + line.minY + glyphY
+                        if lineBaseline > rect.minY, lineBaseline <= rect.maxY {
+                            baseline = lineBaseline
+                        }
+                    }
                 }
             }
         }
 
+        let top = baseline - font.capHeight
         return NSRect(x: rect.minX, y: min(max(top.rounded(), rect.minY), rect.maxY - height),
                       width: rect.width, height: height)
     }
