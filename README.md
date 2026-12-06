@@ -77,4 +77,8 @@
 
 ## 本地构建
 
-安装 Apple Command Line Tools 后执行 `./build.sh`。脚本编译 Swift 源码，并将本机架构的应用打包到 `dist/砚页.app`。
+安装 Apple Command Line Tools 后执行 `./build.sh`。脚本编译 Swift 源码，并将本机架构的应用打包到 `dist/砚页.app`。执行 `./build.sh --dmg` 可同时打包为 `.dmg` 安装镜像。
+
+## 开源许可
+
+砚页项目源码与图标采用 [MIT 许可证](LICENSE)。内置的 [KaTeX](Sources/YanYe/Resources/MathPreview/LICENSE)、数学片段及中文论文模板遵循其各自原有许可协议。
