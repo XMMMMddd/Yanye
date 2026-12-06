@@ -1,0 +1,4611 @@
+[
+  {
+    "id": "suite-001",
+    "trigger": "mk",
+    "replacement": "$$0$",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "text"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-002",
+    "trigger": "dm",
+    "replacement": "$$\n$0\n$$",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "text"
+    ],
+    "environments": "",
+    "wholeWord": true,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-003",
+    "trigger": "beg",
+    "replacement": "\\begin{$0}\n$1\n\\end{$0}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-004",
+    "trigger": "@a",
+    "replacement": "\\alpha",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-005",
+    "trigger": "@b",
+    "replacement": "\\beta",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-006",
+    "trigger": "@g",
+    "replacement": "\\gamma",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-007",
+    "trigger": "@G",
+    "replacement": "\\Gamma",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-008",
+    "trigger": "@d",
+    "replacement": "\\delta",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-009",
+    "trigger": "@D",
+    "replacement": "\\Delta",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-010",
+    "trigger": "@e",
+    "replacement": "\\epsilon",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-011",
+    "trigger": ":e",
+    "replacement": "\\varepsilon",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-012",
+    "trigger": "@z",
+    "replacement": "\\zeta",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-013",
+    "trigger": "@t",
+    "replacement": "\\theta",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-014",
+    "trigger": "@T",
+    "replacement": "\\Theta",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-015",
+    "trigger": ":t",
+    "replacement": "\\vartheta",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-016",
+    "trigger": "@i",
+    "replacement": "\\iota",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-017",
+    "trigger": "@k",
+    "replacement": "\\kappa",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-018",
+    "trigger": "@l",
+    "replacement": "\\lambda",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-019",
+    "trigger": "@L",
+    "replacement": "\\Lambda",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-020",
+    "trigger": "@s",
+    "replacement": "\\sigma",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-021",
+    "trigger": "@S",
+    "replacement": "\\Sigma",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-022",
+    "trigger": "@u",
+    "replacement": "\\upsilon",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-023",
+    "trigger": "@U",
+    "replacement": "\\Upsilon",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-024",
+    "trigger": "@o",
+    "replacement": "\\omega",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-025",
+    "trigger": "@O",
+    "replacement": "\\Omega",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-026",
+    "trigger": "ome",
+    "replacement": "\\omega",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-027",
+    "trigger": "Ome",
+    "replacement": "\\Omega",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-028",
+    "trigger": "text",
+    "replacement": "\\text{$0}$1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-029",
+    "trigger": "\"",
+    "replacement": "\\text{$0}$1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-030",
+    "trigger": "sr",
+    "replacement": "^{2}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-031",
+    "trigger": "cb",
+    "replacement": "^{3}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-032",
+    "trigger": "rd",
+    "replacement": "^{$0}$1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-033",
+    "trigger": "_",
+    "replacement": "_{$0}$1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-034",
+    "trigger": "sts",
+    "replacement": "_\\text{$0}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-035",
+    "trigger": "sq",
+    "replacement": "\\sqrt{ $0 }$1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-036",
+    "trigger": "//",
+    "replacement": "\\frac{$0}{$1}$2",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-037",
+    "trigger": "ee",
+    "replacement": "e^{ $0 }$1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-038",
+    "trigger": "invs",
+    "replacement": "^{-1}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-039",
+    "trigger": "([^\\\\])(exp|log|ln)",
+    "replacement": "[[0]]\\[[1]]",
+    "note": "",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-040",
+    "trigger": "conj",
+    "replacement": "^{*}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-041",
+    "trigger": "Re",
+    "replacement": "\\mathrm{Re}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-042",
+    "trigger": "Im",
+    "replacement": "\\mathrm{Im}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-043",
+    "trigger": "bf",
+    "replacement": "\\mathbf{$0}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-044",
+    "trigger": "rm",
+    "replacement": "\\mathrm{$0}$1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-045",
+    "trigger": "([^\\\\])(det)",
+    "replacement": "[[0]]\\[[1]]",
+    "note": "",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-046",
+    "trigger": "trace",
+    "replacement": "\\mathrm{Tr}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-047",
+    "trigger": "([a-zA-Z])hat",
+    "replacement": "\\hat{[[0]]}",
+    "note": "",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-048",
+    "trigger": "([a-zA-Z])bar",
+    "replacement": "\\bar{[[0]]}",
+    "note": "",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-049",
+    "trigger": "([a-zA-Z])dot",
+    "replacement": "\\dot{[[0]]}",
+    "note": "",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": -1,
+    "generation": "template"
+  },
+  {
+    "id": "suite-050",
+    "trigger": "([a-zA-Z])ddot",
+    "replacement": "\\ddot{[[0]]}",
+    "note": "",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 1,
+    "generation": "template"
+  },
+  {
+    "id": "suite-051",
+    "trigger": "([a-zA-Z])tilde",
+    "replacement": "\\tilde{[[0]]}",
+    "note": "",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-052",
+    "trigger": "([a-zA-Z])und",
+    "replacement": "\\underline{[[0]]}",
+    "note": "",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-053",
+    "trigger": "([a-zA-Z])vec",
+    "replacement": "\\vec{[[0]]}",
+    "note": "",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-054",
+    "trigger": "([a-zA-Z]),\\.",
+    "replacement": "\\mathbf{[[0]]}",
+    "note": "",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-055",
+    "trigger": "([a-zA-Z])\\.,",
+    "replacement": "\\mathbf{[[0]]}",
+    "note": "",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-056",
+    "trigger": "\\\\(${GREEK}),\\.",
+    "replacement": "\\boldsymbol{\\[[0]]}",
+    "note": "",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-057",
+    "trigger": "\\\\(${GREEK})\\.,",
+    "replacement": "\\boldsymbol{\\[[0]]}",
+    "note": "",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-058",
+    "trigger": "hat",
+    "replacement": "\\hat{$0}$1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-059",
+    "trigger": "bar",
+    "replacement": "\\bar{$0}$1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-060",
+    "trigger": "dot",
+    "replacement": "\\dot{$0}$1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": -1,
+    "generation": "template"
+  },
+  {
+    "id": "suite-061",
+    "trigger": "ddot",
+    "replacement": "\\ddot{$0}$1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-062",
+    "trigger": "cdot",
+    "replacement": "\\cdot",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-063",
+    "trigger": "tilde",
+    "replacement": "\\tilde{$0}$1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-064",
+    "trigger": "und",
+    "replacement": "\\underline{$0}$1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-065",
+    "trigger": "vec",
+    "replacement": "\\vec{$0}$1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-066",
+    "trigger": "([A-Za-z])_(\\d\\d)",
+    "replacement": "[[0]]_{[[1]]}",
+    "note": "",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-067",
+    "trigger": "\\\\hat\\{([A-Za-z])\\}(\\d)",
+    "replacement": "\\hat{[[0]]}_{[[1]]}",
+    "note": "",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-068",
+    "trigger": "\\\\vec\\{([A-Za-z])\\}(\\d)",
+    "replacement": "\\vec{[[0]]}_{[[1]]}",
+    "note": "",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-069",
+    "trigger": "\\\\mathbf\\{([A-Za-z])\\}(\\d)",
+    "replacement": "\\mathbf{[[0]]}_{[[1]]}",
+    "note": "",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-070",
+    "trigger": "xnn",
+    "replacement": "x_{n}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-071",
+    "trigger": "\\xii",
+    "replacement": "x_{i}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 1,
+    "generation": "template"
+  },
+  {
+    "id": "suite-072",
+    "trigger": "xjj",
+    "replacement": "x_{j}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-073",
+    "trigger": "xp1",
+    "replacement": "x_{n+1}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-074",
+    "trigger": "ynn",
+    "replacement": "y_{n}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-075",
+    "trigger": "yii",
+    "replacement": "y_{i}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-076",
+    "trigger": "yjj",
+    "replacement": "y_{j}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-077",
+    "trigger": "ooo",
+    "replacement": "\\infty",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-078",
+    "trigger": "sum",
+    "replacement": "\\sum",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-079",
+    "trigger": "prod",
+    "replacement": "\\prod",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-080",
+    "trigger": "\\sum",
+    "replacement": "\\sum_{${0:i}=${1:1}}^{${2:N}} $3",
+    "note": "",
+    "regex": false,
+    "activation": "tab",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-081",
+    "trigger": "\\prod",
+    "replacement": "\\prod_{${0:i}=${1:1}}^{${2:N}} $3",
+    "note": "",
+    "regex": false,
+    "activation": "tab",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-082",
+    "trigger": "+-",
+    "replacement": "\\pm",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-083",
+    "trigger": "-+",
+    "replacement": "\\mp",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-084",
+    "trigger": "...",
+    "replacement": "\\dots",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-085",
+    "trigger": "nabl",
+    "replacement": "\\nabla",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-086",
+    "trigger": "del",
+    "replacement": "\\delta",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-087",
+    "trigger": "xx",
+    "replacement": "\\times",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-088",
+    "trigger": "**",
+    "replacement": "\\cdot",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-089",
+    "trigger": "para",
+    "replacement": "\\parallel",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-090",
+    "trigger": "===",
+    "replacement": "\\equiv",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-091",
+    "trigger": "!=",
+    "replacement": "\\neq",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-092",
+    "trigger": ">=",
+    "replacement": "\\geq",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-093",
+    "trigger": "<=",
+    "replacement": "\\leq",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-094",
+    "trigger": ">>",
+    "replacement": "\\gg",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-095",
+    "trigger": "<<",
+    "replacement": "\\ll",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-096",
+    "trigger": "simm",
+    "replacement": "\\sim",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-097",
+    "trigger": "sim=",
+    "replacement": "\\simeq",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-098",
+    "trigger": "prop",
+    "replacement": "\\propto",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-099",
+    "trigger": "<->",
+    "replacement": "\\leftrightarrow ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-100",
+    "trigger": "->",
+    "replacement": "\\to",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-101",
+    "trigger": "!>",
+    "replacement": "\\mapsto",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-102",
+    "trigger": "=>",
+    "replacement": "\\implies",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-103",
+    "trigger": "=<",
+    "replacement": "\\impliedby",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-104",
+    "trigger": "and",
+    "replacement": "\\cap",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-105",
+    "trigger": "orr",
+    "replacement": "\\cup",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-106",
+    "trigger": "notin",
+    "replacement": "\\not\\in",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-107",
+    "trigger": "\\\\\\",
+    "replacement": "\\setminus",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-108",
+    "trigger": "sub=",
+    "replacement": "\\subseteq",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-109",
+    "trigger": "sup=",
+    "replacement": "\\supseteq",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-110",
+    "trigger": "eset",
+    "replacement": "\\emptyset",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-111",
+    "trigger": "set",
+    "replacement": "\\{ $0 \\}$1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-112",
+    "trigger": "e\\xi sts",
+    "replacement": "\\exists",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 1,
+    "generation": "template"
+  },
+  {
+    "id": "suite-113",
+    "trigger": "LL",
+    "replacement": "\\mathcal{L}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-114",
+    "trigger": "HH",
+    "replacement": "\\mathcal{H}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-115",
+    "trigger": "CC",
+    "replacement": "\\mathbb{C}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-116",
+    "trigger": "RR",
+    "replacement": "\\mathbb{R}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-117",
+    "trigger": "ZZ",
+    "replacement": "\\mathbb{Z}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-118",
+    "trigger": "NN",
+    "replacement": "\\mathbb{N}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-119",
+    "trigger": "([^\\\\])(${GREEK})",
+    "replacement": "[[0]]\\[[1]]",
+    "note": "Add backslash before Greek letters",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-120",
+    "trigger": "([^\\\\])(${SYMBOL})",
+    "replacement": "[[0]]\\[[1]]",
+    "note": "Add backslash before symbols",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-121",
+    "trigger": "\\\\(${GREEK}|${SYMBOL}|${MORE_SYMBOLS})([A-Za-z])",
+    "replacement": "\\[[0]] [[1]]",
+    "note": "",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-122",
+    "trigger": "\\\\(${GREEK}|${SYMBOL}) sr",
+    "replacement": "\\[[0]]^{2}",
+    "note": "",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-123",
+    "trigger": "\\\\(${GREEK}|${SYMBOL}) cb",
+    "replacement": "\\[[0]]^{3}",
+    "note": "",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-124",
+    "trigger": "\\\\(${GREEK}|${SYMBOL}) rd",
+    "replacement": "\\[[0]]^{$0}$1",
+    "note": "",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-125",
+    "trigger": "\\\\(${GREEK}|${SYMBOL}) hat",
+    "replacement": "\\hat{\\[[0]]}",
+    "note": "",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-126",
+    "trigger": "\\\\(${GREEK}|${SYMBOL}) dot",
+    "replacement": "\\dot{\\[[0]]}",
+    "note": "",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-127",
+    "trigger": "\\\\(${GREEK}|${SYMBOL}) bar",
+    "replacement": "\\bar{\\[[0]]}",
+    "note": "",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-128",
+    "trigger": "\\\\(${GREEK}|${SYMBOL}) vec",
+    "replacement": "\\vec{\\[[0]]}",
+    "note": "",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-129",
+    "trigger": "\\\\(${GREEK}|${SYMBOL}) tilde",
+    "replacement": "\\tilde{\\[[0]]}",
+    "note": "",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-130",
+    "trigger": "\\\\(${GREEK}|${SYMBOL}) und",
+    "replacement": "\\underline{\\[[0]]}",
+    "note": "",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-131",
+    "trigger": "par",
+    "replacement": "\\frac{ \\partial ${0:y} }{ \\partial ${1:x} } $2",
+    "note": "",
+    "regex": false,
+    "activation": "tab",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-132",
+    "trigger": "pa([A-Za-z])([A-Za-z])",
+    "replacement": "\\frac{ \\partial [[0]] }{ \\partial [[1]] } ",
+    "note": "",
+    "regex": true,
+    "activation": "tab",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-133",
+    "trigger": "ddt",
+    "replacement": "\\frac{d}{dt} ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-134",
+    "trigger": "([^\\\\])int",
+    "replacement": "[[0]]\\int",
+    "note": "",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": -1,
+    "generation": "template"
+  },
+  {
+    "id": "suite-135",
+    "trigger": "\\int",
+    "replacement": "\\int $0 \\, d${1:x} $2",
+    "note": "",
+    "regex": false,
+    "activation": "tab",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-136",
+    "trigger": "dint",
+    "replacement": "\\int_{${0:0}}^{${1:1}} $2 \\, d${3:x} $4",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-137",
+    "trigger": "oint",
+    "replacement": "\\oint",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-138",
+    "trigger": "iint",
+    "replacement": "\\iint",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-139",
+    "trigger": "iiint",
+    "replacement": "\\iiint",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-140",
+    "trigger": "oinf",
+    "replacement": "\\int_{0}^{\\infty} $0 \\, d${1:x} $2",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-141",
+    "trigger": "infi",
+    "replacement": "\\int_{-\\infty}^{\\infty} $0 \\, d${1:x} $2",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-142",
+    "trigger": "([^\\\\])(arcsin|sin|arccos|cos|arctan|tan|csc|sec|cot)",
+    "replacement": "[[0]]\\[[1]]",
+    "note": "Add backslash before trig funcs",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-143",
+    "trigger": "\\\\(arcsin|sin|arccos|cos|arctan|tan|csc|sec|cot)([A-Za-gi-z])",
+    "replacement": "\\[[0]] [[1]]",
+    "note": "Add space after trig funcs. Skips letter h to allow sinh, cosh, etc.",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-144",
+    "trigger": "\\\\(sinh|cosh|tanh|coth)([A-Za-z])",
+    "replacement": "\\[[0]] [[1]]",
+    "note": "Add space after hyperbolic trig funcs",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-145",
+    "trigger": "U",
+    "replacement": "\\underbrace{ ${VISUAL} }_{ $0 }",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-146",
+    "trigger": "O",
+    "replacement": "\\overbrace{ ${VISUAL} }^{ $0 }",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-147",
+    "trigger": "B",
+    "replacement": "\\underset{ $0 }{ ${VISUAL} }",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-148",
+    "trigger": "C",
+    "replacement": "\\cancel{ ${VISUAL} }",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-149",
+    "trigger": "K",
+    "replacement": "\\cancelto{ $0 }{ ${VISUAL} }",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-150",
+    "trigger": "S",
+    "replacement": "\\sqrt{ ${VISUAL} }",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-151",
+    "trigger": "kbt",
+    "replacement": "k_{B}T",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-152",
+    "trigger": "msun",
+    "replacement": "M_{\\odot}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-153",
+    "trigger": "dag",
+    "replacement": "^{\\dagger}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-154",
+    "trigger": "o+",
+    "replacement": "\\oplus ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-155",
+    "trigger": "bra",
+    "replacement": "\\bra{$0} $1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-156",
+    "trigger": "ket",
+    "replacement": "\\ket{$0} $1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-157",
+    "trigger": "brk",
+    "replacement": "\\braket{ $0 | $1 } $2",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-158",
+    "trigger": "outer",
+    "replacement": "\\ket{${0:\\psi}} \\bra{${0:\\psi}} $1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-159",
+    "trigger": "pu",
+    "replacement": "\\pu{ $0 }",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-160",
+    "trigger": "cee",
+    "replacement": "\\ce{ $0 }",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-161",
+    "trigger": "he4",
+    "replacement": "{}^{4}_{2}He ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-162",
+    "trigger": "he3",
+    "replacement": "{}^{3}_{2}He ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-163",
+    "trigger": "iso",
+    "replacement": "{}^{${0:4}}_{${1:2}}${2:He}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-164",
+    "trigger": "pmat",
+    "replacement": "\\begin{pmatrix}\n$0\n\\end{pmatrix}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-165",
+    "trigger": "bmat",
+    "replacement": "\\begin{bmatrix}\n$0\n\\end{bmatrix}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-166",
+    "trigger": "Bmat",
+    "replacement": "\\begin{Bmatrix}\n$0\n\\end{Bmatrix}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-167",
+    "trigger": "vmat",
+    "replacement": "\\begin{vmatrix}\n$0\n\\end{vmatrix}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-168",
+    "trigger": "Vmat",
+    "replacement": "\\begin{Vmatrix}\n$0\n\\end{Vmatrix}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-169",
+    "trigger": "matrix",
+    "replacement": "\\begin{matrix}\n$0\n\\end{matrix}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-170",
+    "trigger": "pmat",
+    "replacement": "\\begin{pmatrix}$0\\end{pmatrix}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-171",
+    "trigger": "bmat",
+    "replacement": "\\begin{bmatrix}$0\\end{bmatrix}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-172",
+    "trigger": "Bmat",
+    "replacement": "\\begin{Bmatrix}$0\\end{Bmatrix}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-173",
+    "trigger": "vmat",
+    "replacement": "\\begin{vmatrix}$0\\end{vmatrix}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-174",
+    "trigger": "Vmat",
+    "replacement": "\\begin{Vmatrix}$0\\end{Vmatrix}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-175",
+    "trigger": "matrix",
+    "replacement": "\\begin{matrix}$0\\end{matrix}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-176",
+    "trigger": "cases",
+    "replacement": "\\begin{cases}\n$0\n\\end{cases}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-177",
+    "trigger": "align",
+    "replacement": "\\begin{align}\n$0\n\\end{align}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-178",
+    "trigger": "array",
+    "replacement": "\\begin{array}\n$0\n\\end{array}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-179",
+    "trigger": "avg",
+    "replacement": "\\langle $0 \\rangle $1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-180",
+    "trigger": "norm",
+    "replacement": "\\lvert $0 \\rvert $1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 1,
+    "generation": "template"
+  },
+  {
+    "id": "suite-181",
+    "trigger": "Norm",
+    "replacement": "\\lVert $0 \\rVert $1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 1,
+    "generation": "template"
+  },
+  {
+    "id": "suite-182",
+    "trigger": "ceil",
+    "replacement": "\\lceil $0 \\rceil $1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-183",
+    "trigger": "floor",
+    "replacement": "\\lfloor $0 \\rfloor $1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-184",
+    "trigger": "mod",
+    "replacement": "|$0|$1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-185",
+    "trigger": "(",
+    "replacement": "(${VISUAL})",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-186",
+    "trigger": "[",
+    "replacement": "[${VISUAL}]",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-187",
+    "trigger": "{",
+    "replacement": "{${VISUAL}}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-188",
+    "trigger": "(",
+    "replacement": "($0)$1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-189",
+    "trigger": "{",
+    "replacement": "{$0}$1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-190",
+    "trigger": "[",
+    "replacement": "[$0]$1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-191",
+    "trigger": "lr(",
+    "replacement": "\\left( $0 \\right) $1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-192",
+    "trigger": "lr{",
+    "replacement": "\\left\\{ $0 \\right\\} $1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-193",
+    "trigger": "lr[",
+    "replacement": "\\left[ $0 \\right] $1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-194",
+    "trigger": "lr|",
+    "replacement": "\\left| $0 \\right| $1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-195",
+    "trigger": "lra",
+    "replacement": "\\left< $0 \\right> $1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-196",
+    "trigger": "tayl",
+    "replacement": "${0:f}(${1:x} + ${2:h}) = ${0:f}(${1:x}) + ${0:f}'(${1:x})${2:h} + ${0:f}''(${1:x}) \\frac{${2:h}^{2}}{2!} + \\dots$3",
+    "note": "Taylor expansion",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-197",
+    "trigger": "iden(\\d)",
+    "replacement": "",
+    "note": "N x N identity matrix",
+    "regex": true,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "identityMatrix"
+  },
+  {
+    "id": "suite-198",
+    "trigger": "inm",
+    "replacement": "$\\displaystyle $0$",
+    "note": "行内公式环境",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "text"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-199",
+    "trigger": "sim",
+    "replacement": "\\sim",
+    "note": "自动将 sim 转换为 \\sim",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-200",
+    "trigger": "quad",
+    "replacement": "\\quad",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-201",
+    "trigger": "qquad",
+    "replacement": "\\qquad",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-202",
+    "trigger": "ast",
+    "replacement": "\\ast",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-203",
+    "trigger": "cal",
+    "replacement": "\\mathcal{$0}$1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-204",
+    "trigger": "prime",
+    "replacement": "\\prime ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-205",
+    "trigger": "lon",
+    "replacement": "\\epsilon ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-206",
+    "trigger": "bold",
+    "replacement": "\\boldsymbol{$0}$1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-207",
+    "trigger": "large",
+    "replacement": "\\left\\{ $0 \\right\\}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-208",
+    "trigger": "tx",
+    "replacement": "\\text{$0}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-209",
+    "trigger": "huati",
+    "replacement": "\\mathscr{$0}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-210",
+    "trigger": "beibaohan",
+    "replacement": "\\subseteq ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-211",
+    "trigger": "baohan",
+    "replacement": "\\supseteq ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-212",
+    "trigger": "shuyu",
+    "replacement": "\\in ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-213",
+    "trigger": "bushuyu",
+    "replacement": "\\notin ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-214",
+    "trigger": "tuichu",
+    "replacement": "\\Rightarrow ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-215",
+    "trigger": "dengjia",
+    "replacement": "\\Leftrightarrow ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-216",
+    "trigger": "beituichu",
+    "replacement": "\\Leftarrow ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-217",
+    "trigger": "jiao",
+    "replacement": "\\bigcap ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-218",
+    "trigger": "bing",
+    "replacement": "\\bigcup ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-219",
+    "trigger": "jiheti",
+    "replacement": "\\mathcal{$0}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-220",
+    "trigger": "kongji",
+    "replacement": "\\emptyset ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-221",
+    "trigger": "dao",
+    "replacement": "\\to ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-222",
+    "trigger": "chuti",
+    "replacement": "\\mathbb{$0}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-223",
+    "trigger": "wuqiong",
+    "replacement": "\\infty ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-224",
+    "trigger": "cunzai",
+    "replacement": "\\exists ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-225",
+    "trigger": "renyi",
+    "replacement": "\\forall ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-226",
+    "trigger": "fan",
+    "replacement": "\\neg ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-227",
+    "trigger": "shangjiantou",
+    "replacement": "\\uparrow ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-228",
+    "trigger": "xiajiantou",
+    "replacement": "\\downarrow ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-229",
+    "trigger": "yuedeng",
+    "replacement": "\\approx ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-230",
+    "trigger": "tag",
+    "replacement": "\\tag{$0}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-231",
+    "trigger": "xiakuohao",
+    "replacement": "\\underbrace ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-232",
+    "trigger": "quan",
+    "replacement": "\\circ ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-233",
+    "trigger": "jieshi",
+    "replacement": "\\underbrace{$0} ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-234",
+    "trigger": "yigailu",
+    "replacement": "\\xrightarrow{P}  ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-235",
+    "trigger": "yifenbu",
+    "replacement": "\\xrightarrow{D}  ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-236",
+    "trigger": "jihuchuchu",
+    "replacement": "\\xrightarrow{a.s.}  ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-237",
+    "trigger": "bb",
+    "replacement": "\\mathbb{$0}  ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-238",
+    "trigger": "hezi",
+    "replacement": "\\boxed{$0}  ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-239",
+    "trigger": "min",
+    "replacement": "\\min_{$0}  ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-240",
+    "trigger": "max",
+    "replacement": "\\max_{$0}  ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-241",
+    "trigger": "zhengbi",
+    "replacement": "\\propto  ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-242",
+    "trigger": "lim",
+    "replacement": "\\lim  ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-243",
+    "trigger": "xiaquejie",
+    "replacement": "\\inf  ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-244",
+    "trigger": "shangquejie",
+    "replacement": "\\sup  ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-245",
+    "trigger": "chaji",
+    "replacement": "\\setminus  ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-246",
+    "trigger": "zhuanzhi",
+    "replacement": "\\top",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-247",
+    "trigger": "@(",
+    "replacement": "\\left( $0 \\right)",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-248",
+    "trigger": "@[",
+    "replacement": "\\left[ $0 \\right]",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-249",
+    "trigger": "@{",
+    "replacement": "\\left\\{ $0 \\right\\}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-250",
+    "trigger": "inf",
+    "replacement": "\\inf",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-251",
+    "trigger": "sup",
+    "replacement": "\\sup",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-252",
+    "trigger": "@P",
+    "replacement": "\\mathbb{P}\\left\\{ $0 \\right\\}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-253",
+    "trigger": "qd",
+    "replacement": "_{$0}$1",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-254",
+    "trigger": "bs",
+    "replacement": "\\boldsymbol{$0}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-255",
+    "trigger": "@1",
+    "replacement": "\\boldsymbol{1}_{\\{ $0 \\}}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-256",
+    "trigger": "@<",
+    "replacement": "\\left\\langle $0 \\right\\rangle",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-257",
+    "trigger": "@|",
+    "replacement": "\\left| $0 \\right|",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-258",
+    "trigger": "chuizhi",
+    "replacement": "\\perp",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-259",
+    "trigger": "!>=",
+    "replacement": "\\succeq ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-260",
+    "trigger": "!<=",
+    "replacement": "\\preceq ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-261",
+    "trigger": "box",
+    "replacement": "\\boxed{$0}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-262",
+    "trigger": "chunzhi",
+    "replacement": "\\perp ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-263",
+    "trigger": "du",
+    "replacement": "\\angle ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-264",
+    "trigger": "<-",
+    "replacement": "\\leftarrow ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-265",
+    "trigger": "->",
+    "replacement": "\\rightarrow ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-266",
+    "trigger": "ope",
+    "replacement": "\\operatorname{$0}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-267",
+    "trigger": "=xy",
+    "replacement": "\\preceq ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-268",
+    "trigger": "=dy",
+    "replacement": "\\succeq ",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-269",
+    "trigger": "rg",
+    "replacement": "_{$0}",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-270",
+    "trigger": "plus",
+    "replacement": "+",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-271",
+    "trigger": "jian",
+    "replacement": "-",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  },
+  {
+    "id": "suite-272",
+    "trigger": "dengyu",
+    "replacement": "=",
+    "note": "",
+    "regex": false,
+    "activation": "automatic",
+    "modes": [
+      "inlineMath",
+      "displayMath"
+    ],
+    "environments": "",
+    "wholeWord": false,
+    "enabled": true,
+    "priority": 0,
+    "generation": "template"
+  }
+]

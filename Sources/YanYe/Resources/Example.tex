@@ -1,0 +1,50 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype,amsmath}
+\usepackage[margin=29mm]{geometry}
+\usepackage[hidelinks]{hyperref}
+
+\title{Notes on the Shape of a Manuscript}
+\author{Lin Zhou}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+A working manuscript for testing the relationship between source, structure, and the printed page. It includes a numbered equation and a cross-reference.
+\end{abstract}
+
+\section{Introduction}
+A manuscript starts with a question. The answer takes shape through successive revisions, each concerned with a different layer of the argument: first its structure, then the evidence, and finally the language.
+
+The written argument and the printed page evolve together. A shorter paragraph can change the emphasis of a claim; a break in the page can make the same sentence read as the beginning of something new.
+
+\section{Methods}
+\subsection{A measure of variation}
+Let $x_1,\dots,x_n$ be a series of observations. We
+describe their spread with the sample variance,
+\begin{equation}
+  s^2 = \frac{1}{n-1}\sum_{i=1}^n (x_i - \bar{x})^2.
+  \label{eq:variance}
+\end{equation}
+
+The center $\bar{x}$ is estimated using the same
+observations. Equation~\eqref{eq:variance} accounts for
+that estimation by using $n-1$ degrees of freedom.
+
+\newpage
+\section{Results}
+For the sequence $2, 4, 6, 8, 10$, the sample mean is
+$6$ and the sample variance is $10$. Shifting all five
+values by the same amount changes the mean while leaving
+their spread unchanged.
+
+\section{Discussion}
+A small example makes the meaning of the equation easier
+to check. In a longer manuscript, the same habit applies
+to tables and figures: introduce each result in the text,
+point the reader to its source, and explain its role in
+the argument.
+
+\end{document}

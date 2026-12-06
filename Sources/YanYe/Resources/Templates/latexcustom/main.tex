@@ -1,0 +1,261 @@
+% ============================================================
+% main.tex — 单文件论文模板
+% 全部内容（导言区、摘要、正文、表格示例）都写在本文件内，
+% 不再按章节拆分为 sections/*.tex 等模块文件。
+% ============================================================
+\documentclass[lang=cn,11pt,a4paper]{elegantpaper}
+
+% ============================================================
+% 一、文档信息
+% ============================================================
+\title{论文标题}
+\author{作者姓名}
+\date{\today}
+
+% ============================================================
+% 二、宏包导入
+% ============================================================
+
+% --- 数学宏包 ---
+\usepackage{amsmath,amssymb,amsfonts,bm,mathtools}
+
+% --- 表格宏包 ---
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{threeparttable}
+\usepackage{adjustbox}
+\usepackage{longtable}
+
+% --- 图形宏包 ---
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{float}
+
+% --- 页面布局 ---
+\usepackage{pdflscape}
+
+% --- 列表 ---
+\usepackage{enumitem}
+
+% --- 颜色（可选） ---
+% \usepackage{xcolor}
+
+% ============================================================
+% 三、自定义数学命令
+% ============================================================
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\SE}{\operatorname{SE}}
+
+% ============================================================
+% 四、正文
+% ============================================================
+\begin{document}
+\maketitle
+
+% ------------------------------------------------------------
+% 摘要
+% ------------------------------------------------------------
+\begin{abstract}
+  \textbf{目的：} 研究目的。\\
+  \textbf{方法：} 研究方法。\\
+  \textbf{结果：} 主要结果。\\
+  \textbf{结论：} 主要结论。
+\end{abstract}
+
+\keywords{关键词1，关键词2，关键词3}
+
+\newpage
+\tableofcontents
+\newpage
+
+% ------------------------------------------------------------
+% 引言
+% ------------------------------------------------------------
+\section{引言}
+
+研究背景介绍。在此阐述研究领域的现状、存在的问题以及本研究的动机和目标。
+
+% 示例引用：\cite{example2023}
+
+% ------------------------------------------------------------
+% 材料与方法
+% ------------------------------------------------------------
+\section{材料与方法}
+
+\subsection{数据来源与研究对象}
+
+数据来源描述。
+
+\subsubsection{结局变量定义}
+
+结局变量的定义与编码方式：
+\begin{align*}
+  y_i =
+  \begin{cases}
+    0, & \text{类别 0} \\
+    1, & \text{类别 1}
+  \end{cases}
+\end{align*}
+
+\subsection{数据清洗}
+
+数据清洗流程：
+\begin{enumerate}[nosep, leftmargin=2em]
+  \item \textbf{步骤一}：描述。
+  \item \textbf{步骤二}：描述。
+\end{enumerate}
+
+\subsection{统计分析方法}
+
+\subsubsection{描述性统计}
+
+连续变量采用中位数（第 25、第 75 百分位数）描述，组间比较采用 Wilcoxon 秩和检验；分类变量采用例数和百分比描述，组间比较采用卡方检验或 Fisher 精确检验。
+
+\subsubsection{模型构建}
+
+模型描述。
+
+\subsection{分析软件}
+
+本分析使用 R 语言实现，主要依赖的 R 包包括：
+\begin{itemize}[nosep]
+  \item \texttt{tidyverse}：数据清洗与操作；
+  \item \texttt{glmnet}：正则化回归模型。
+\end{itemize}
+
+% ------------------------------------------------------------
+% 结果
+% ------------------------------------------------------------
+\section{结果}
+
+\subsection{描述性统计}
+
+% 表格直接写在本文件内，模板见文末「附录：常用表格模板」。
+
+\subsection{模型性能}
+
+% 图片直接引用 figures/ 目录下的文件：
+% \begin{figure}[htbp]
+%   \centering
+%   \includegraphics[width=0.85\textwidth]{figures/example.png}
+%   \caption{图片标题。}
+%   \label{fig:example}
+% \end{figure}
+
+% ------------------------------------------------------------
+% 讨论
+% ------------------------------------------------------------
+\section{讨论}
+
+\subsection{主要发现}
+
+主要结果的总结与解读。
+
+\subsection{与已有研究的比较}
+
+与文献中已有研究的对比分析。
+
+\subsection{优势与局限性}
+
+本研究的优势和局限性。
+
+\subsection{未来研究方向}
+
+基于本研究发现的后续研究建议。
+
+% ------------------------------------------------------------
+% 结论
+% ------------------------------------------------------------
+\section{结论}
+
+本研究的主要结论。
+
+% ------------------------------------------------------------
+% 参考文献
+% ------------------------------------------------------------
+% 取消下面两行的注释即可启用参考文献（参考文献库见 references.bib）
+% \bibliographystyle{plain}
+% \bibliography{references}
+
+% ============================================================
+% 附录：常用表格模板
+% 需要时把对应模板的注释去掉，直接放在正文相应位置即可。
+% ============================================================
+
+% --- 模板 1：描述统计表 ---
+%
+% \begin{table}[htbp]
+%   \centering
+%   \caption{描述统计表标题}
+%   \label{tab:desc_example}
+%   \footnotesize
+%   \renewcommand{\arraystretch}{1.15}
+%   \begin{threeparttable}
+%     \begin{tabular}{lcccc}
+%       \toprule
+%       变量 & 组 1（$n = 100$） & 组 2（$n = 100$） & $P$ 值 & FDR校正$P$值 \\
+%       \midrule
+%       变量1 & 1.00（0.50，2.00） & 1.50（0.80，2.50） & 0.001 & 0.005 \\
+%       变量2 & 50/100（50.0\%） & 60/100（60.0\%） & 0.145 & 0.186 \\
+%       \bottomrule
+%     \end{tabular}
+%     \begin{tablenotes}
+%       \footnotesize
+%       \item 注：连续变量以 M（P25，P75）表示，分类变量以 n/N（\%）表示。
+%     \end{tablenotes}
+%   \end{threeparttable}
+% \end{table}
+
+% --- 模板 2：模型性能比较表 ---
+%
+% \begin{table}[htbp]
+%   \centering
+%   \caption{模型性能比较}
+%   \label{tab:model_perf}
+%   \footnotesize
+%   \renewcommand{\arraystretch}{1.15}
+%   \begin{threeparttable}
+%     \begin{tabular}{l c c c c c c}
+%       \toprule
+%       模型 & AUC & 灵敏度 & 特异度 & PPV & NPV & $F_1$ \\
+%       \midrule
+%       模型1 & 0.950 & 95.0\% & 80.0\% & 75.0\% & 96.0\% & 0.833 \\
+%       模型2 & 0.960 & 96.0\% & 82.0\% & 78.0\% & 97.0\% & 0.860 \\
+%       \bottomrule
+%     \end{tabular}
+%     \begin{tablenotes}
+%       \footnotesize
+%       \item 注：AUC = 受试者工作特征曲线下面积。
+%     \end{tablenotes}
+%   \end{threeparttable}
+% \end{table}
+
+% --- 模板 3：横排大表（landscape） ---
+%
+% \begin{landscape}
+%   \begin{table}[htbp]
+%     \centering
+%     \caption{横排大表标题}
+%     \label{tab:landscape_example}
+%     \fontsize{7}{9}\selectfont
+%     \setlength{\tabcolsep}{4pt}
+%     \renewcommand{\arraystretch}{1.0}
+%     \begin{threeparttable}
+%       \begin{adjustbox}{max width=\linewidth}
+%         \begin{tabular}{lcccccccc}
+%           \toprule
+%           变量 & 列1 & 列2 & 列3 & 列4 & 列5 & 列6 & 列7 & 列8 \\
+%           \midrule
+%           行1 & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 \\
+%           \bottomrule
+%         \end{tabular}
+%       \end{adjustbox}
+%     \end{threeparttable}
+%   \end{table}
+% \end{landscape}
+
+\end{document}

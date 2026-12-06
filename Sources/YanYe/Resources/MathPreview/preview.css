@@ -1,0 +1,18 @@
+:root { color-scheme: light dark; }
+html { color: #41445d; background: #faf9fb; font: 18px -apple-system, system-ui, sans-serif; }
+html.dark { color: #cdd6f4; background: #29293d; }
+html, body { height: 100%; margin: 0; overflow: hidden; }
+main { height: 100%; box-sizing: border-box; border: 1px solid #7181b273; border-radius: 8px;
+       display: flex; align-items: center; justify-content: center; padding: 6px 14px; }
+main > div { flex: none; }
+.katex-display { margin: 0; }
+.message { font-size: 12px; opacity: .7; max-width: 80vw; overflow-wrap: anywhere; }
+html.source-formula { background: #f6f5f7; }
+html.source-formula.dark { background: #1e1e2e; }
+.source-formula main { border: 0; border-radius: 0; }
+.compact-preview main { border: 0; padding: 0; }
+html.formula-atlas { color: white; background: black; }
+.formula-atlas main { display: block; border: 0; padding: 0; }
+.formula-sample { position: absolute; width: max-content; white-space: nowrap; line-height: 1; padding: 1px 2px; }
+.formula-sample * { color: white !important; }
+.formula-baseline { display: inline-block; width: 0; height: 0; }
