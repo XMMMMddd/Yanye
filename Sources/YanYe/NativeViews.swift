@@ -125,6 +125,42 @@ final class ManuscriptTextView: NSTextView {
             return
         }
         super.mouseDown(with: event)
+        if event.clickCount == 1, !event.modifierFlags.contains(.shift) {
+            snapBeforeSoftWrapSpace(at: point)
+        }
+    }
+
+    override func moveToEndOfLine(_ sender: Any?) {
+        super.moveToEndOfLine(sender)
+        snapBeforeSoftWrapSpace()
+    }
+
+    override func moveToRightEndOfLine(_ sender: Any?) {
+        super.moveToRightEndOfLine(sender)
+        snapBeforeSoftWrapSpace()
+    }
+
+    private func snapBeforeSoftWrapSpace(at point: NSPoint? = nil) {
+        let selection = selectedRange()
+        guard selection.length == 0, selectionAffinity == .upstream,
+              let layout = layoutManager else { return }
+        let source = string as NSString
+        var target = selection.location
+        guard target > 0, target <= source.length else { return }
+        let lineGlyph = layout.glyphIndexForCharacter(at: target - 1)
+        guard lineGlyph < layout.numberOfGlyphs else { return }
+        var glyphRange = NSRange()
+        let lineRect = layout.lineFragmentRect(forGlyphAt: lineGlyph, effectiveRange: &glyphRange)
+        let lineStart = layout.characterIndexForGlyph(at: glyphRange.location)
+        if let point {
+            let yInContainer = point.y - textContainerOrigin.y
+            guard lineRect.minY <= yInContainer, yInContainer <= lineRect.maxY else { return }
+        }
+        while target > lineStart, source.character(at: target - 1) == 32 {
+            target -= 1
+        }
+        guard target < selection.location else { return }
+        setSelectedRange(NSRange(location: target, length: 0), affinity: .downstream, stillSelecting: false)
     }
 
     override func moveRight(_ sender: Any?) {

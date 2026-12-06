@@ -26,6 +26,7 @@ import QuartzCore
         let source = "Hello world\nSecond line of LaTeX\nThird line"
         editor.replace(NSRange(location: 0, length: editor.textStorage!.length), with: source)
         editor.setSelectedRange(NSRange(location: 0, length: 0))
+        editor.displayIfNeeded()
 
         func hostView() -> NSView? {
             editor.subviews.first { $0.identifier?.rawValue == "SmoothCaretHost" }
@@ -35,6 +36,7 @@ import QuartzCore
         }
 
         try await wait("smooth caret host attached and visible") {
+            editor.displayIfNeeded()
             guard let host = hostView(), !host.isHidden, let layer = caretLayer() else { return false }
             return layer.bounds.height > 10 && layer.bounds.width >= 2
         }
@@ -42,6 +44,7 @@ import QuartzCore
         print("PASS caret host attached at initial position \(initialPosition)")
 
         editor.setSelectedRange(NSRange(location: 18, length: 0))
+        editor.displayIfNeeded()
         try await wait("caret moved to new line") {
             guard let layer = caretLayer() else { return false }
             return abs(layer.position.y - initialPosition.y) > 8
@@ -103,6 +106,19 @@ import QuartzCore
         let extraTop = editor.fittedInsertionRect(NSRect(x: 30, y: editor.textContainerOrigin.y + 120, width: 1, height: 24)).minY
         precondition(abs((extraTop - 120) - (midLineTop)) < 0.5, "Trailing empty line caret drifted: \(extraTop - 120) vs \(midLineTop)")
         print("PASS caret vertical alignment on soft-wrapped ends and empty lines")
+
+        // Verify moveToEndOfLine snaps tight before soft-wrap trailing space.
+        var wrappedRange = NSRange()
+        _ = manager.lineFragmentRect(forGlyphAt: 0, effectiveRange: &wrappedRange)
+        let firstLineEnd = manager.characterIndexForGlyph(at: NSMaxRange(wrappedRange) - 1) + 1
+        let sourceNS = editor.string as NSString
+        precondition(firstLineEnd < sourceNS.length && sourceNS.character(at: firstLineEnd - 1) == 32,
+                     "Expected first line to soft-wrap after a trailing space")
+        editor.setSelectedRange(NSRange(location: 0, length: 0))
+        editor.moveToEndOfLine(nil)
+        precondition(editor.selectedRange().location == firstLineEnd - 1 && editor.selectionAffinity == .downstream,
+                     "Expected caret tight before soft-wrap space, got \(editor.selectedRange().location) vs \(firstLineEnd - 1)")
+        print("PASS soft-wrap line end snaps tight against last visible character")
     }
 
     struct Failure: Error, CustomStringConvertible { let description: String; init(_ description: String) { self.description = description } }
