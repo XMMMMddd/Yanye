@@ -118,6 +118,22 @@ import QuartzCore
         editor.moveToEndOfLine(nil)
         precondition(editor.selectedRange().location == firstLineEnd - 1 && editor.selectionAffinity == .downstream,
                      "Expected caret tight before soft-wrap space, got \(editor.selectedRange().location) vs \(firstLineEnd - 1)")
+
+        let secondLineText = "non-high-density lipoprotein cholesterol at both " + String(repeating: "x", count: 60) + "\n"
+        editor.replace(NSRange(location: 0, length: editor.textStorage!.length), with: secondLineText)
+        var upperRange = NSRange()
+        _ = manager.lineFragmentRect(forGlyphAt: 0, effectiveRange: &upperRange)
+        let upperEnd = manager.characterIndexForGlyph(at: NSMaxRange(upperRange) - 1) + 1
+        let upperNS = editor.string as NSString
+        precondition(upperEnd < upperNS.length && upperNS.character(at: upperEnd - 1) == 32,
+                     "Expected wrapped upper line ending in space")
+        var secondRange = NSRange()
+        _ = manager.lineFragmentRect(forGlyphAt: NSMaxRange(upperRange), effectiveRange: &secondRange)
+        let secondEnd = manager.characterIndexForGlyph(at: NSMaxRange(secondRange) - 1)
+        editor.setSelectedRange(NSRange(location: secondEnd, length: 0))
+        editor.moveUp(nil)
+        precondition(editor.selectedRange().location == upperEnd - 1 && editor.selectionAffinity == .downstream,
+                     "Expected moveUp to snap before soft-wrap space, got \(editor.selectedRange().location) vs \(upperEnd - 1)")
         print("PASS soft-wrap line end snaps tight against last visible character")
     }
 

@@ -130,6 +130,26 @@ final class ManuscriptTextView: NSTextView {
         }
     }
 
+    override func moveUp(_ sender: Any?) {
+        super.moveUp(sender)
+        snapBeforeSoftWrapSpace()
+    }
+
+    override func moveDown(_ sender: Any?) {
+        super.moveDown(sender)
+        snapBeforeSoftWrapSpace()
+    }
+
+    override func pageUp(_ sender: Any?) {
+        super.pageUp(sender)
+        snapBeforeSoftWrapSpace()
+    }
+
+    override func pageDown(_ sender: Any?) {
+        super.pageDown(sender)
+        snapBeforeSoftWrapSpace()
+    }
+
     override func moveToEndOfLine(_ sender: Any?) {
         super.moveToEndOfLine(sender)
         snapBeforeSoftWrapSpace()
