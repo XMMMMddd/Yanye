@@ -109,7 +109,14 @@ final class Workspace: ObservableObject {
     @Published private var collapsedOutlineByFile: [URL?: Set<ManuscriptOutline.Key>] = [:]
     @Published var showingOutline = true
     @Published var showingPreview = true
+    @Published var showingAcademicAudit = false
     @Published var showingLog = false
+    @Published var runningAcademicAudit = false
+    @Published var academicReport: AcademicAuditReport?
+    @Published var academicScope: AcademicAuditScope = .projectRoot
+    @Published var selectedAcademicChecks: Set<AcademicCheck> = AcademicCheckPreset.recommended.checks
+    @Published var academicGlossaryURL: URL?
+    @Published var skillInstallStatus: SkillInstallStatus = AcademicSkillManager.installStatus(in: nil)
     @Published var statusMessage: String?
     @Published var chordHint: String?
     @Published private(set) var syntaxIssues: [TeXStructure.Diagnostic] = []
@@ -141,6 +148,7 @@ final class Workspace: ObservableObject {
     private var reverseSyncTask: Task<Void, Never>?
     private var forwardSyncTask: Task<Void, Never>?
     private var pdfTextStatisticsTask: Task<Void, Never>?
+    private var academicAuditTask: Task<AcademicAuditReport?, Never>?
     private var diskPreviewTask: Task<Void, Never>?
     private var diskRevisions: [URL: PDFDiskRevision] = [:]
     private(set) var reloadedMath: (revision: UInt64, map: TeXMathMap, definitions: [String: PreviewMacroDefinition])?
@@ -198,6 +206,7 @@ final class Workspace: ObservableObject {
         }
         indexProject()
         watchDiskPreview()
+        refreshSkillInstallStatus()
     }
 
     private func setPreview(_ preview: PDFPreviewSnapshot?) {
@@ -658,6 +667,286 @@ final class Workspace: ObservableObject {
         jump(to: range.location, indicator: indicating && range.length > 0 ? range : nil)
     }
 
+    @discardableResult
+    func navigate(to file: URL?, line: Int, column: Int = 1, indicating: Bool = true) -> Bool {
+        if let file {
+            let normalized = file.standardizedFileURL
+            if normalized != active {
+                guard openBuffer(normalized) else { return false }
+            }
+        }
+        let targetLine = max(1, line)
+        let lineRange = sourceLine(targetLine)
+        let source = text as NSString
+        var caret = lineRange.location
+        if column > 1 && lineRange.length > 0 {
+            let lineText = source.substring(with: lineRange)
+            let clamped = min(column - 1, lineText.count)
+            let utf16Offset = lineText.prefix(clamped).utf16.count
+            caret = min(lineRange.location + utf16Offset, NSMaxRange(lineRange))
+        }
+        jump(to: caret, indicator: indicating && lineRange.length > 0 ? lineRange : nil)
+        window?.makeFirstResponder(editor)
+        return true
+    }
+
+    func bufferText(for file: URL? = nil) -> String? {
+        guard let file else { return text }
+        let normalized = file.standardizedFileURL
+        if normalized == active { return text }
+        if let buffered = buffers[normalized]?.text { return buffered }
+        return try? String(contentsOf: normalized, encoding: .utf8)
+    }
+
+    func lineRange(from startLine: Int, to endLine: Int, in sourceText: String) -> NSRange {
+        let source = sourceText as NSString
+        let safeStart = max(1, startLine)
+        let safeEnd = max(safeStart, endLine)
+        var startOffset = 0
+        for _ in 1..<safeStart {
+            guard startOffset < source.length else { break }
+            startOffset = NSMaxRange(source.lineRange(for: NSRange(location: startOffset, length: 0)))
+        }
+        var endOffset = startOffset
+        for _ in safeStart..<safeEnd {
+            guard endOffset < source.length else { break }
+            endOffset = NSMaxRange(source.lineRange(for: NSRange(location: endOffset, length: 0)))
+        }
+        if endOffset < source.length {
+            endOffset = NSMaxRange(source.lineRange(for: NSRange(location: endOffset, length: 0)))
+        } else if startOffset < source.length && endOffset == startOffset {
+            endOffset = NSMaxRange(source.lineRange(for: NSRange(location: startOffset, length: 0)))
+        }
+        return NSRange(location: startOffset, length: max(0, endOffset - startOffset))
+    }
+
+    enum BufferEditTarget {
+        case lines(start: Int, end: Int)
+        case selection
+        case cursor
+        case range(offset: Int, length: Int)
+    }
+
+    func applyBridgeEdit(file: URL? = nil, target: BufferEditTarget, replacement: String) throws -> (file: String, newSelectionLine: Int, newSelectionColumn: Int) {
+        if let file {
+            let normalized = file.standardizedFileURL
+            if normalized != active {
+                guard openBuffer(normalized) else {
+                    throw CocoaError(.fileReadNoSuchFile, userInfo: [NSLocalizedDescriptionKey: "无法打开文件 \(normalized.path)"])
+                }
+            }
+        }
+        guard let editor else {
+            throw CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: "当前窗口的编辑器尚未就绪。"])
+        }
+        let currentSource = editor.string
+        let totalLength = (currentSource as NSString).length
+        let editRange: NSRange
+        switch target {
+        case .lines(let start, let end):
+            editRange = lineRange(from: start, to: end, in: currentSource)
+        case .selection:
+            editRange = editor.selectedRange()
+        case .cursor:
+            editRange = NSRange(location: min(editor.selectedRange().location, totalLength), length: 0)
+        case .range(let offset, let length):
+            let clampedLoc = max(0, min(offset, totalLength))
+            let clampedLen = max(0, min(length, totalLength - clampedLoc))
+            editRange = NSRange(location: clampedLoc, length: clampedLen)
+        }
+        let newLength = (replacement as NSString).length
+        editor.replace(editRange, with: replacement, caretOffset: newLength)
+        let indicator = NSRange(location: editRange.location, length: min(newLength, (editor.string as NSString).length - editRange.location))
+        if indicator.length > 0 {
+            editor.showFindIndicator(for: indicator)
+        }
+        let pos = cursor
+        return (active?.path ?? fileName, pos.line, pos.column)
+    }
+
+    func refreshSkillInstallStatus() {
+        skillInstallStatus = AcademicSkillManager.installStatus(in: projectDirectory)
+        if academicGlossaryURL == nil {
+            academicGlossaryURL = AcademicSkillManager.discoveredGlossaries(in: projectDirectory).first
+        }
+    }
+
+    @discardableResult
+    func installAcademicSkill(target: SkillInstallTarget = .agents, into explicitDirectory: URL? = nil) -> Bool {
+        let folder = explicitDirectory ?? projectDirectory
+        let targetDir: URL
+        if let folder {
+            targetDir = folder
+        } else {
+            let panel = NSOpenPanel()
+            panel.canChooseDirectories = true
+            panel.canChooseFiles = false
+            panel.canCreateDirectories = true
+            panel.message = "选择要引入 academic-writing 与 yanye-editor Skill 的工作目录。"
+            panel.prompt = "引入到此处"
+            guard panel.runModal() == .OK, let picked = panel.url else { return false }
+            targetDir = picked
+        }
+        do {
+            _ = try AcademicSkillManager.installSkill(into: targetDir, target: target)
+            skillInstallStatus = AcademicSkillManager.installStatus(in: projectDirectory ?? targetDir)
+            statusMessage = "已引入学术写作 Skill 到 \(targetDir.lastPathComponent)/\(target.rawValue)"
+            return true
+        } catch {
+            present(error)
+            return false
+        }
+    }
+
+    @discardableResult
+    func runAcademicAudit(
+        checks: [AcademicCheck]? = nil,
+        scope: AcademicAuditScope? = nil,
+        glossary: URL? = nil,
+        explicitTarget: URL? = nil,
+        showPanel: Bool = true
+    ) async -> AcademicAuditReport? {
+        if showPanel { showingAcademicAudit = true }
+        academicAuditTask?.cancel()
+
+        let activeChecks = checks ?? Array(selectedAcademicChecks)
+        guard !activeChecks.isEmpty else {
+            statusMessage = "请至少选择一项学术检查"
+            return nil
+        }
+        let effectiveScope = scope ?? academicScope
+        let effectiveGlossary = glossary ?? academicGlossaryURL
+
+        // Resolve skill directory (prefer workspace copy if present, else bundled)
+        guard let skillDir = AcademicSkillManager.resolveSkillDirectory(in: projectDirectory) else {
+            statusMessage = "未找到内置的 academic-writing skill 资源"
+            return nil
+        }
+
+        // Save clean project buffers if needed so multi-file TeX checks reflect latest edits
+        var tempURL: URL?
+        let targetFile: URL
+        if let explicitTarget {
+            targetFile = explicitTarget.standardizedFileURL
+        } else if projectEntry != nil {
+            if isDirty {
+                let canAutoSave = !buffers.contains { url, buf in
+                    buf.isDirty && (try? String(contentsOf: url, encoding: .utf8)) != buf.saved
+                }
+                if canAutoSave {
+                    _ = save()
+                }
+            }
+            let preferred = effectiveScope == .projectRoot ? (mainFile ?? active) : (active ?? mainFile)
+            guard let resolved = preferred else { return nil }
+            targetFile = resolved
+        } else {
+            let tmp = FileManager.default.temporaryDirectory
+                .appendingPathComponent("YanYe-Audit-\(UUID().uuidString).tex")
+            do {
+                try text.write(to: tmp, atomically: true, encoding: .utf8)
+                tempURL = tmp
+                targetFile = tmp
+            } catch {
+                present(error)
+                return nil
+            }
+        }
+
+        runningAcademicAudit = true
+        statusMessage = "正在运行学术写作检查…"
+
+        let task = Task<AcademicAuditReport?, Never> {
+            let rawReport = await AcademicAuditRunner.run(
+                targetFile: targetFile,
+                checks: activeChecks,
+                glossaryURL: effectiveGlossary,
+                skillDirectory: skillDir,
+                projectDirectory: projectDirectory
+            )
+            // Remap temporary untitled path if needed
+            let remappedResults = rawReport.results.map { res -> AcademicCheckResult in
+                guard let tempURL else { return res }
+                let mappedFindings = res.findings.map { f in
+                    AcademicFinding(
+                        id: f.id, check: f.check, kind: f.kind, severity: f.severity,
+                        filePath: f.filePath == tempURL.path ? nil : f.filePath,
+                        line: f.line, endLine: f.endLine, token: f.token,
+                        excerpt: f.excerpt, message: f.message, suggestion: f.suggestion
+                    )
+                }
+                return AcademicCheckResult(
+                    check: res.check, exitCode: res.exitCode, candidateCount: res.candidateCount,
+                    findings: mappedFindings, output: res.output, errorMessage: res.errorMessage
+                )
+            }
+            let report = AcademicAuditReport(
+                runDate: rawReport.runDate,
+                targetPath: tempURL != nil ? fileName : rawReport.targetPath,
+                skillSourcePath: rawReport.skillSourcePath,
+                results: remappedResults
+            )
+            if let tempURL { try? FileManager.default.removeItem(at: tempURL) }
+            return report
+        }
+        academicAuditTask = task
+        let report = await task.value
+        runningAcademicAudit = false
+        guard !Task.isCancelled, let report else { return nil }
+        academicReport = report
+        let count = report.findings.count
+        statusMessage = count == 0 ? "学术检查完成：未发现候选项" : "学术检查完成：发现 \(count) 处待复核"
+        return report
+    }
+
+    func academicPrompt(for checks: [AcademicCheck]) -> String {
+        let targetFile = (academicScope == .projectRoot ? (mainFile ?? active) : (active ?? mainFile))
+        let targetPath = targetFile?.path ?? fileName
+        let skillPath = AcademicSkillManager.resolveSkillDirectory(in: projectDirectory)?.path
+        return AcademicPromptBuilder.prompt(
+            for: checks,
+            targetPath: targetPath,
+            projectDirectory: projectDirectory?.path,
+            skillDirectory: skillPath,
+            glossaryPath: academicGlossaryURL?.path,
+            report: academicReport
+        )
+    }
+
+    func academicPrompt(for finding: AcademicFinding) -> String {
+        let targetFile = finding.filePath.map { URL(fileURLWithPath: $0) } ?? active ?? mainFile
+        let targetPath = targetFile?.path ?? fileName
+        let skillPath = AcademicSkillManager.resolveSkillDirectory(in: projectDirectory)?.path
+        var surrounding: String?
+        if let line = finding.line, let content = bufferText(for: targetFile) {
+            let lines = content.components(separatedBy: .newlines)
+            let start = max(1, line - 5)
+            let end = min(lines.count, (finding.endLine ?? line) + 5)
+            if start <= end, !lines.isEmpty {
+                surrounding = (start...end).map { "\($0): \(lines[$0 - 1])" }.joined(separator: "\n")
+            }
+        }
+        return AcademicPromptBuilder.prompt(
+            for: finding,
+            targetPath: targetPath,
+            projectDirectory: projectDirectory?.path,
+            skillDirectory: skillPath,
+            surroundingExcerpt: surrounding
+        )
+    }
+
+    func copyAcademicPrompt(for checks: [AcademicCheck], label: String? = nil) {
+        let prompt = academicPrompt(for: checks)
+        let title = label ?? (checks.count == 1 ? checks[0].title : "已选 \(checks.count) 项学术检查")
+        copyToPasteboard(prompt, message: "已复制「\(title)」AI 提示词")
+    }
+
+    func copyAcademicPrompt(for finding: AcademicFinding) {
+        let prompt = academicPrompt(for: finding)
+        let lineTag = finding.line.map { "L\($0)" } ?? finding.check.title
+        copyToPasteboard(prompt, message: "已复制 \(lineTag) AI 提示词")
+    }
+
     private func sourceLine(_ line: Int) -> NSRange {
         let source = text as NSString
         var offset = 0
@@ -697,6 +986,7 @@ final class Workspace: ObservableObject {
                 projectFileTree = ProjectFileTree(in: resolvedMain.deletingLastPathComponent(), including: [resolvedMain, url])
                 indexProject()
                 refreshDirty()
+                refreshSkillInstallStatus()
                 didSaveNewDocument?(url)
                 return true
             }
@@ -1233,6 +1523,7 @@ final class Workspace: ObservableObject {
         forwardSyncTask?.cancel()
         reverseSyncTask?.cancel()
         pdfTextStatisticsTask?.cancel()
+        academicAuditTask?.cancel()
         diskPreviewTask?.cancel()
         compilingRoots.removeAll()
         product = nil

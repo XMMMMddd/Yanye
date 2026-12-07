@@ -1,6 +1,7 @@
-# 砚页（YanYe）
+# 砚页（YanYe）— Academic & AI Edition
 
 > 专为 macOS 打造的原生 LaTeX 写作与数学排版编辑器 —— 轻量、流畅、离线可用。
+> 当前分支（`academic-ai`）为学术写作与 AI 协同增强发行版，额外内置完整的 `academic-writing` 审稿检查套件与 `yanye` CLI / MCP AI 桥接。
 
 **砚页**采用 Swift、AppKit、SwiftUI 与 PDFKit 原生构建，将章节大纲与项目文件树、源稿编辑区与真实 PDF 预览整合在一个清晰的三栏工作区中。内置面向学术写作的数学公式就地预览、LaTeX Suite 快捷输入与双向 SyncTeX 定位，同时完整兼容你熟悉的 VS Code / LaTeX Workshop 写作快捷键。
 
@@ -17,6 +18,8 @@
 - **多文件项目与双向 SyncTeX**：支持 `% !TEX root = ../main.tex` 与 `% !TEX program = ...` 指令，默认使用 `latexmk (XeLaTeX)` 自动处理参考文献与多轮编译，支持源码与 PDF 双向快速定位，失败时可从日志直接跳回报错行。
 - **开箱即用的学术模板**：内置「中文论文模板」（含 `elegantpaper.cls`、`references.bib` 与 `figures/`）、「学术论文」、「数学笔记」和「空白文稿」，无需联网即可创建完整项目。
 - **贴合 macOS 的视觉与键位体验**：支持浅色 / 深色 / 跟随系统外观，在 macOS 26 Tahoe 上自动呈现原生液态玻璃（Liquid Glass）视觉层次（并完整兼容降低透明度与 macOS 14–15）；支持直接导入本机 VS Code 键位与两段式快捷键。
+- **内置学术写作检查与工作区 Skill（`academic-ai` 发行版专属）**：集成 19 项本地学术审稿检查器（套话与防御性措辞、结论强度、段落结构、术语表一致性、缩写首次定义、公式记号、图表引用、BibTeX 匹配与投稿格式等），点击结果即可在源稿中精准跳转高亮，并支持一键将 `academic-writing` 与 `yanye-editor` Skill 引入工作目录。
+- **AI 编辑器双向联动（CLI & MCP）**：应用运行时开放本地安全 Socket 接口，配合内置的 `yanye` 命令行与标准 stdio **MCP Server**（`yanye mcp`），让 Claude Code、Codex、Antigravity、Cursor 等 AI 工具直接读取光标与选区、以支持 `⌘Z` 撤销的方式改稿、触发排版并同步显示检查结果。
 
 ---
 
@@ -90,6 +93,46 @@
 
 ---
 
+## 学术写作检查与 AI 联动（`academic-ai` 发行版）
+
+### 1. 在编辑器内直接运行检查 & 引入工作区 Skill
+
+按 `⌘⇧A`（或点击工具栏「学术检查」按钮 / 菜单栏「学术与 AI」）打开右侧学术检查工作台：
+
+- **一键运行 19 项学术体检**：支持切换「主文稿项目」或「当前文件」，提供「常用体检」「语言与结构」「公式与引用」「全部检查」预设与自定义勾选；检查术语一致性时可自动发现项目中的术语表 JSON（如 `glossary.json`）。点击任意检出条目即可在源稿中跳转到对应文件与行号。
+- **按检查项 / 单条问题复制 AI 提示词**：砚页本身不内置或调用大模型，而是支持针对任意单项检查、当前已选检查或单条待复核结果一键复制结构化提示词（自动附带对应 `references/*.md` 规范路径、检出片段、周边上下文及 `yanye` 联动指令），直接粘贴给 Claude Code、Codex、Antigravity、Cursor 等外部 AI Harness 运行。
+- **引入 Skill 到工作目录**：点击「引入到工作目录」可将内置的 `academic-writing` 与 `yanye-editor` 写入项目的 `.agents/skills/` 和/或 `.claude/skills/`，让在工作目录下运行的 AI Agent 自动获得审稿规范、本地 Python 检查脚本与砚页操作指南。
+
+### 2. 使用 `yanye` CLI 与 MCP 连接外部 AI 工具
+
+在「学术与 AI → 安装 yanye 命令行与 AI 桥接」中可一键将命令行工具软链到 `~/.local/bin/yanye`，并复制 MCP 配置：
+
+```json
+{
+  "mcpServers": {
+    "yanye": {
+      "command": "~/.local/bin/yanye",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+常用命令行能力：
+
+| 命令 | 作用 |
+| --- | --- |
+| `yanye context --json` | 获取当前光标行列、选中文本、所在章节、周边源稿与项目状态 |
+| `yanye read --json` | 读取当前内存缓冲区内容（含未保存修改） |
+| `yanye edit --start-line 10 --end-line 14 --text "..."` | 以支持 `⌘Z` 撤销的方式修改打开的缓冲区 |
+| `yanye navigate --line 42` / `yanye open main.tex --line 42` | 跳转并高亮指定文件与行号 |
+| `yanye compile --wait --json` | 触发排版并返回编译状态、首个报错位置与日志摘要 |
+| `yanye sync-pdf` | 执行 SyncTeX 正向定位到 PDF 预览 |
+| `yanye audit --preset recommended --show-in-app --json` | 运行学术检查并同步把结果展示在砚页检查面板 |
+| `yanye install-skill [<dir>] --target agents\|claude\|both` | 从命令行引入 Skill 到指定工作目录 |
+
+---
+
 ## 本地构建
 
 确保已安装 **Xcode** 或 **Apple Command Line Tools**，在仓库根目录执行：
@@ -116,3 +159,4 @@ for t in Tests/run-*.sh; do "$t"; done
 - 数学公式离线渲染由 [KaTeX 0.19.1](Sources/YanYe/Resources/MathPreview/LICENSE) 提供支持。
 - 数学片段输入习惯参考 [Obsidian LaTeX Suite](https://github.com/artisticat1/obsidian-latex-suite)。
 - 内置中文论文模板来自 [latexcustom（版本 61b17b0）](https://gitee.com/jiahaomai152XMMMM/latexcustom/tree/61b17b0d6cadfa64e2601738913c2455383c42ab/)。
+- 内置学术写作检查套件 `academic-writing` 基于 [Apache 2.0 许可证](Sources/YanYe/Resources/AcademicWritingSkill/LICENSE) 分发。

@@ -26,6 +26,10 @@ struct ProjectFileTree: Equatable {
         if let listing = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: Array(keys)) {
             for case let item as URL in listing {
                 let values = try? item.resourceValues(forKeys: keys)
+                if values?.isDirectory == true, item.lastPathComponent == ".agents" || item.lastPathComponent == ".claude" {
+                    listing.skipDescendants()
+                    continue
+                }
                 if values?.isSymbolicLink == true || values?.isRegularFile == true {
                     files.insert(item.standardizedFileURL)
                 } else if values?.isDirectory == true {

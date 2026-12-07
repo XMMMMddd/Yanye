@@ -106,6 +106,19 @@ final class SourceFolding: NSObject, @preconcurrency NSLayoutManagerDelegate {
         hidden.contains { NSLocationInRange(offset, $0) }
     }
 
+    func lineNumberLocation(in characters: NSRange) -> Int? {
+        var start = characters.location
+        // TextKit can put leading hidden glyphs in the same fragment as the first visible line.
+        while let fold = hidden.first(where: { NSLocationInRange(start, $0) }) {
+            start = NSMaxRange(fold)
+        }
+        guard NSLocationInRange(start, characters) else { return nil }
+        if let formula = formulas.first(where: { !$0.showsSource && $0.range.location <= start && start <= $0.anchor }) {
+            return NSLocationInRange(formula.anchor, characters) ? formula.range.location : nil
+        }
+        return start
+    }
+
     func change(_ range: NSRange, replacement: String?, in editor: NSTextView) {
         guard let replacement else { return }
         let delta = (replacement as NSString).length - range.length
@@ -238,6 +251,7 @@ final class SourceFolding: NSObject, @preconcurrency NSLayoutManagerDelegate {
         // Folding changes line fragments as well as glyphs. Refresh hit testing and insertion points together.
         editor.layoutManager?.invalidateLayout(forCharacterRange: range, actualCharacterRange: nil)
         editor.needsDisplay = true
+        (editor as? ManuscriptTextView)?.lineNumbers?.needsDisplay = true
     }
 
     private func inlineIndex(atOrAfter offset: Int) -> Int {

@@ -1,0 +1,21 @@
+# Layout And Validation
+
+Part of the `academic-writing` skill. The procedure lives in `../SKILL.md`; the other rule sets are the sibling files in this directory.
+
+## Layout And Validation
+
+- Treat the designated template and local formatting rules as authoritative for page geometry, fonts, headers, footers, numbering, spacing, section hierarchy, and page-specific behavior.
+- Preserve layout invariants when editing content. Use the user's configured document editor for updates and saving, including LibreOffice when the user requires it for `.doc` or `.docx`. Validate distinct page orientations, special pages, tables, figures, headers, footers, margins, and page breaks separately when they are affected.
+- For exact template matching, compare extracted content, structural properties, rendered appearance, and any required bounding-box or coordinate information. Record intentional deviations instead of silently normalizing them.
+- Use the available project audit, compilation, and rendering tools; inspect their output in context and report remaining issues rather than treating a clean exit status as proof of correctness.
+- For a submission or revision deliverable, confirm the item inventory against the journal's requirements: cover letter, response letter, tracked and clean manuscript, supplementary material, and figures and tables.
+
+## TeX Source Formatting
+
+When writing or revising `.tex`, match the project's effective source formatter and existing conventions for indentation, line breaks and alignment. Use the target journal or template for the rendered manuscript. Apply the VS Code settings below when the project uses VS Code and LaTeX Workshop. If it has a different formatter, use that formatter's effective configuration. If it has no configured formatter, match the surrounding source.
+
+1. Inspect the applicable `.code-workspace`, project `.vscode/settings.json`, VS Code user settings and `[latex]` overrides as configuration data. Respect their effective scope and precedence, including `editor.defaultFormatter`, `latex-workshop.formatting.latex`, `latex-workshop.formatting.latexindent.path` and `.args`, `editor.detectIndentation`, `editor.insertSpaces` and `editor.tabSize`. Use the actual file's indentation when detection is enabled. Read relevant `.editorconfig` or latexindent YAML files only as the configured formatter/editor uses them. Do not assume that merely finding a YAML file means latexindent loads it. If the selected formatter has changed, use that actual formatter instead.
+2. Use the same executable, arguments, working directory and configuration resolution as VS Code. Resolve LaTeX Workshop placeholders such as `%DIR%`, `%TMPFILE%` and `%INDENT%` from the project/main file and target file's editor indentation. The installed extension's defaults apply when settings omit a value. Do not add options such as `-m` (modify line breaks), `-l` (load local settings) or `-w` (overwrite) unless the user's configured workflow calls for them. Do not edit editor settings or formatter configuration to accommodate generated code.
+3. Draft with the surrounding source's indentation, environment nesting, blank lines and alignment. Where the formatter is available, format a temporary candidate with the same project context and inspect its diff. A temporary file's name and directory can affect configuration lookup. Apply the formatted replacement to the current source using enough unchanged context for a unique match. Expand to a complete containing environment only when formatting requires it and the task permits that scope.
+4. Preserve TeX semantics: a blank line can start a paragraph, `%` can suppress a newline, and whitespace inside verbatim/code environments or custom macros can be significant. Keep math tokens, citation keys, labels and unrelated text intact except for the authorized content change. Review formatting differences before committing; do not normalize the rest of a manuscript during a local revision. For a new `.tex` file, format and inspect the complete new source.
+5. Verify the saved changed source. If a configured formatter, its settings or a required dependency is unavailable, preserve the surrounding verified source conventions and report the specific limitation. Run formatting on changes within the requested editing scope.

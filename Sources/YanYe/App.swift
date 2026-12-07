@@ -15,8 +15,9 @@ struct YanYeApp {
 }
 
 @MainActor
-final class ApplicationController: NSObject, NSApplicationDelegate, NSMenuItemValidation {
+final class ApplicationController: NSObject, NSApplicationDelegate, NSMenuItemValidation, AIBridgeHost {
     private var windows: [ManuscriptWindow] = []
+    private var aiBridge: AIBridgeServer?
     private lazy var library = DocumentLibrary(existingURLs: NSDocumentController.shared.recentDocumentURLs)
     private var libraryWindow: LibraryWindow?
     private let shortcuts = ShortcutStore.shared
@@ -39,6 +40,25 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSMenuItemVa
             return self.handleShortcut(event) ? nil : event
         }
         applyAppearance(UserDefaults.standard.string(forKey: "WritingAppearanceV2") ?? "system")
+        let bridge = AIBridgeServer(host: self)
+        bridge.start()
+        aiBridge = bridge
+    }
+
+    var bridgeWindows: [AIBridgeWindow] { windows }
+
+    func openDocumentForBridge(_ url: URL) -> AIBridgeWindow? {
+        let url = url.standardizedFileURL
+        if let existing = windows.first(where: {
+            $0.model.root == url || $0.model.mainFile == url || $0.model.files.contains(url)
+        }) {
+            _ = existing.model.openBuffer(url)
+            return existing
+        }
+        guard show(file: url) else { return nil }
+        noteOpened(url)
+        libraryWindow?.window?.orderOut(nil)
+        return windows.last
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -61,6 +81,7 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSMenuItemVa
             if !controller.model.confirmClose() { return .terminateCancel }
         }
         for controller in windows { controller.model.cleanup() }
+        aiBridge?.stop()
         return .terminateNow
     }
 
@@ -158,6 +179,15 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSMenuItemVa
         }
     }
     @objc private func togglePreview(_ sender: Any?) { current?.showingPreview.toggle() }
+
+    private var showsLineNumbers: Bool {
+        UserDefaults.standard.object(forKey: SourceLineNumbers.preferenceKey) as? Bool ?? true
+    }
+
+    @objc private func toggleLineNumbers(_ sender: Any?) {
+        UserDefaults.standard.set(!showsLineNumbers, forKey: SourceLineNumbers.preferenceKey)
+    }
+
     @objc private func chooseAppearance(_ sender: NSMenuItem) {
         guard let choice = sender.representedObject as? String else { return }
         UserDefaults.standard.set(choice, forKey: "WritingAppearanceV2")
@@ -235,6 +265,29 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSMenuItemVa
         return false
     }
 
+    private func installCLIBridgeFromMenu() {
+        do {
+            let link = try AcademicSkillManager.installCLISymlink()
+            let alert = NSAlert()
+            alert.messageText = "已安装 yanye 命令行与 AI 桥接"
+            alert.informativeText = "已在 \(link.path) 创建软链接。你可以直接运行 yanye context / yanye audit / yanye mcp 与当前打开的砚页联动。"
+            alert.addButton(withTitle: "好的")
+            alert.addButton(withTitle: "复制 MCP 配置")
+            if alert.runModal() == .alertSecondButtonReturn {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(AcademicSkillManager.mcpConfigJSON(), forType: .string)
+            }
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+    }
+
+    @objc private func copyMCPConfig(_ sender: Any?) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(AcademicSkillManager.mcpConfigJSON(), forType: .string)
+        current?.statusMessage = "已复制 MCP 配置 JSON"
+    }
+
     @objc private func showMathSnippets() {
         if snippetPanel == nil { snippetPanel = MathSnippetPanel(store: .shared) }
         snippetPanel?.showWindow(nil)
@@ -251,7 +304,7 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSMenuItemVa
 
     private func canPerform(_ command: WritingCommand, model: Workspace?) -> Bool {
         switch command {
-        case .new, .open, .shortcuts, .commandPalette: true
+        case .new, .open, .shortcuts, .commandPalette, .installCLIBridge: true
         case .close: NSApp.keyWindow != nil
         case .export, .zoomIn, .zoomOut, .fitWidth: model?.canExport == true
         case .typeset, .chooseRecipe: model != nil && model?.buildState != .running
@@ -276,6 +329,9 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSMenuItemVa
             if model?.pdfData == nil { model?.compile() }
         case .clearBuild: model?.clearBuildArtifacts()
         case .log: model?.showingLog = true
+        case .academicAudit: model?.showingAcademicAudit.toggle()
+        case .installAcademicSkill: _ = model?.installAcademicSkill(target: .agents)
+        case .installCLIBridge: installCLIBridgeFromMenu()
         case .outline: model?.showingOutline.toggle()
         case .focusSource: model?.window?.makeFirstResponder(model?.editor)
         case .zoomIn: model?.preview?.changeZoom(increase: true)
@@ -368,6 +424,9 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSMenuItemVa
             if command.sourceOnly, let model = current, model.window?.firstResponder !== model.editor { return false }
             return canPerform(command, model: current)
         case #selector(togglePreview): return current != nil
+        case #selector(toggleLineNumbers):
+            item.state = showsLineNumbers ? .on : .off
+            return true
         case #selector(changeSourceFontSize):
             guard current != nil else { return false }
             let typography = SourceTypography.shared
@@ -451,10 +510,18 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSMenuItemVa
             addWriting(typeset, command)
         }
 
+        let academic = addMenu("学术与 AI")
+        addWriting(academic, .academicAudit)
+        addWriting(academic, .installAcademicSkill)
+        academic.addItem(.separator())
+        addWriting(academic, .installCLIBridge)
+        add(academic, "复制 MCP 配置 JSON", #selector(copyMCPConfig(_:)), target: self)
+
         let view = addMenu("显示")
         addWriting(view, .commandPalette)
         addWriting(view, .outline)
         add(view, "显示或隐藏 PDF 预览", #selector(togglePreview), target: self)
+        add(view, "显示行号", #selector(toggleLineNumbers), target: self)
         view.addItem(.separator())
         addWriting(view, .fitWidth)
         addWriting(view, .zoomIn)
@@ -491,12 +558,14 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSMenuItemVa
 }
 
 @MainActor
-final class ManuscriptWindow: NSWindowController, NSWindowDelegate, NSToolbarDelegate {
+final class ManuscriptWindow: NSWindowController, NSWindowDelegate, NSToolbarDelegate, AIBridgeWindow {
+    var bridgeNSWindow: NSWindow? { window }
     private static let sidebar = NSToolbarItem.Identifier("ManuscriptSidebarToggle")
     private static let sync = NSToolbarItem.Identifier("LocateInPDF")
     private static let engine = NSToolbarItem.Identifier("Engine")
     private static let compile = NSToolbarItem.Identifier("Typeset")
     private static let preview = NSToolbarItem.Identifier("Preview")
+    private static let audit = NSToolbarItem.Identifier("AcademicAudit")
     private static let export = NSToolbarItem.Identifier("Export")
 
     let model: Workspace
@@ -507,6 +576,7 @@ final class ManuscriptWindow: NSWindowController, NSWindowDelegate, NSToolbarDel
     private weak var typesetControl: NSButton?
     private weak var exportButton: NSToolbarItem?
     private weak var syncButton: NSToolbarItem?
+    private weak var auditButton: NSToolbarItem?
 
     func updateToolbarHints(_ bindings: ShortcutStore.Bindings) {
         func hint(_ title: String, _ command: WritingCommand) -> String {
@@ -517,6 +587,7 @@ final class ManuscriptWindow: NSWindowController, NSWindowDelegate, NSToolbarDel
         sidebarControl?.toolTip = hint("显示或隐藏文稿导航", .outline)
         typesetControl?.toolTip = typesetButton?.toolTip
         syncButton?.toolTip = hint("在 PDF 中定位光标", .locatePDF)
+        auditButton?.toolTip = hint("学术写作检查与 AI 联动", .academicAudit)
         exportButton?.toolTip = hint("导出 PDF", .export)
     }
 
@@ -572,7 +643,7 @@ final class ManuscriptWindow: NSWindowController, NSWindowDelegate, NSToolbarDel
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.sidebar, .flexibleSpace, Self.sync, Self.engine, Self.compile, Self.preview, Self.export]
+        [Self.sidebar, .flexibleSpace, Self.sync, Self.engine, Self.compile, Self.preview, Self.audit, Self.export]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -622,6 +693,9 @@ final class ManuscriptWindow: NSWindowController, NSWindowDelegate, NSToolbarDel
             }
             typesetButton = item
         case Self.preview: config = ("预览", "rectangle.righthalf.inset.filled", #selector(preview), "显示或隐藏 PDF 预览")
+        case Self.audit:
+            config = ("学术检查", "checklist", #selector(academicAudit), "显示或隐藏学术写作检查与 AI 联动面板")
+            auditButton = item
         case Self.export:
             config = ("导出 PDF", "square.and.arrow.up", #selector(export), "导出 PDF")
             item.isEnabled = model.canExport
@@ -640,6 +714,7 @@ final class ManuscriptWindow: NSWindowController, NSWindowDelegate, NSToolbarDel
 
     @objc private func outline() { model.showingOutline.toggle() }
     @objc private func preview() { model.showingPreview.toggle() }
+    @objc private func academicAudit() { model.showingAcademicAudit.toggle() }
     @objc private func compile() { model.compile() }
     @objc private func export() { model.export() }
     @objc private func sync() { model.syncToPDF() }

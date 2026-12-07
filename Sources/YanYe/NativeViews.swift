@@ -63,8 +63,11 @@ final class ManuscriptTextView: NSTextView {
     private var pendingBlinkReset = false
     private var windowKeyObservers: [NSObjectProtocol] = []
 
+    var lineNumbers: SourceLineNumbers? { enclosingScrollView?.verticalRulerView as? SourceLineNumbers }
+
     func noteTextChanged() {
         textGeneration &+= 1
+        lineNumbers?.refresh()
     }
 
     override func keyDown(with event: NSEvent) {
@@ -384,6 +387,7 @@ final class ManuscriptTextView: NSTextView {
 struct SourceEditor: NSViewRepresentable {
     @ObservedObject var model: Workspace
     @ObservedObject private var typography = SourceTypography.shared
+    @AppStorage(SourceLineNumbers.preferenceKey) private var showsLineNumbers = true
 
     func makeNSView(context: Context) -> NSScrollView {
         let source = NSTextView.scrollableTextView()
@@ -432,6 +436,13 @@ struct SourceEditor: NSViewRepresentable {
         source.backgroundColor = PaperPalette.source
         source.hasHorizontalScroller = false
         source.autohidesScrollers = true
+        let lineNumbers = SourceLineNumbers(scrollView: source, orientation: .verticalRuler)
+        lineNumbers.clipsToBounds = true
+        lineNumbers.reservedThicknessForMarkers = 0
+        lineNumbers.ruleThickness = 38
+        source.verticalRulerView = lineNumbers
+        source.hasVerticalRuler = true
+        source.rulersVisible = showsLineNumbers
         context.coordinator.observe(editor, in: source)
         context.coordinator.load(editor, text: model.text, range: model.selection)
         model.editor = editor
@@ -440,6 +451,10 @@ struct SourceEditor: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let editor = scroll.documentView as? ManuscriptTextView else { return }
+        if scroll.rulersVisible != showsLineNumbers {
+            scroll.rulersVisible = showsLineNumbers
+            editor.lineNumbers?.refresh()
+        }
         let coordinator = context.coordinator
         coordinator.setFontSize(typography.size, for: editor)
         guard coordinator.revision != model.editorRevision else { return }
@@ -453,6 +468,7 @@ struct SourceEditor: NSViewRepresentable {
             coordinator.isUpdating = true
             editor.folding.reveal(at: range.location, in: editor)
             editor.setSelectedRange(range)
+            editor.lineNumbers?.needsDisplay = true
             editor.math?.refreshPreview()
             editor.scrollRangeToVisible(range)
             editor.assistance?.dismiss()
@@ -540,6 +556,7 @@ struct SourceEditor: NSViewRepresentable {
         }
 
         @objc private func viewportDidScroll(_ notification: Notification) {
+            observedEditor?.lineNumbers?.needsDisplay = true
             guard !isUpdating, let editor = observedEditor else { return }
             editor.folding.syncInlineFormulaLayers(in: editor)
             styleVisibleIfNeeded(in: editor)
@@ -610,6 +627,7 @@ struct SourceEditor: NSViewRepresentable {
             editor.typingAttributes = base
             isUpdating = false
             editor.needsDisplay = true
+            editor.lineNumbers?.refresh()
         }
 
         func load(_ editor: ManuscriptTextView, text: String, range: NSRange) {
@@ -682,6 +700,7 @@ struct SourceEditor: NSViewRepresentable {
         }
 
         func textViewDidChangeSelection(_ notification: Notification) {
+            (notification.object as? ManuscriptTextView)?.lineNumbers?.needsDisplay = true
             guard !isUpdating, let editor = notification.object as? ManuscriptTextView else { return }
             model.select(editor.selectedRange())
             editor.typingAttributes = base

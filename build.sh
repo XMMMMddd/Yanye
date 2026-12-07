@@ -6,15 +6,19 @@ mkdir -p .build dist
 staging="$(mktemp -d .build/package.XXXXXX)"
 trap 'rm -rf "$staging"' EXIT
 app="$staging/砚页.app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources"
 
 xcrun swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos14.0" -parse-as-library \
     Sources/YanYe/*.swift -o "$app/Contents/MacOS/YanYe"
+xcrun swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos14.0" \
+    Sources/YanYeCLI/main.swift -o "$app/Contents/Helpers/yanye"
 cp Packaging/Info.plist "$app/Contents/Info.plist"
 cp Sources/YanYe/Resources/Example.tex "$app/Contents/Resources/Example.tex"
 cp Sources/YanYe/Resources/LaTeXSuiteSnippets.json "$app/Contents/Resources/LaTeXSuiteSnippets.json"
 cp -R Sources/YanYe/Resources/MathPreview "$app/Contents/Resources/"
 cp -R Sources/YanYe/Resources/Templates "$app/Contents/Resources/"
+cp -R Sources/YanYe/Resources/AcademicWritingSkill "$app/Contents/Resources/"
+cp -R Sources/YanYe/Resources/YanYeSkill "$app/Contents/Resources/"
 
 mkdir "$staging/YanYe.iconset"
 xcrun swift Packaging/DrawIcon.swift "$staging/icon.png"
@@ -25,6 +29,7 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns "$staging/YanYe.iconset" -o "$app/Contents/Resources/YanYe.icns"
 
+codesign --force --sign - "$app/Contents/Helpers/yanye"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 destination="dist/砚页.app"

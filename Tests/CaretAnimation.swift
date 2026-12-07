@@ -34,6 +34,7 @@ import QuartzCore
         editor.replace(NSRange(location: 0, length: editor.textStorage!.length), with: source)
         editor.setSelectedRange(NSRange(location: 0, length: 0))
         editor.displayIfNeeded()
+        try verifySourceAndLineNumbersAreDrawn(in: editor)
 
         func hostView() -> NSView? {
             editor.subviews.first { $0.identifier?.rawValue == "SmoothCaretHost" }
@@ -219,6 +220,43 @@ import QuartzCore
 
         try await verifyInlineFormulaReflow(in: editor, window: window)
         try await verifyExternalFormulaReload()
+    }
+
+    @MainActor static func verifySourceAndLineNumbersAreDrawn(in editor: ManuscriptTextView) throws {
+        guard let scroll = editor.enclosingScrollView, let ruler = editor.lineNumbers,
+              let bitmap = scroll.bitmapImageRepForCachingDisplay(in: scroll.bounds) else {
+            throw Failure("Missing source scroll view or line number ruler")
+        }
+        scroll.cacheDisplay(in: scroll.bounds, to: bitmap)
+
+        // Detect the painted glyphs themselves. Text storage and layout still work when the ruler paints over them.
+        func hasInk(in rect: NSRect, from view: NSView) -> Bool {
+            let region = scroll.convert(rect, from: view).intersection(scroll.bounds)
+            let scaleX = CGFloat(bitmap.pixelsWide) / scroll.bounds.width
+            let scaleY = CGFloat(bitmap.pixelsHigh) / scroll.bounds.height
+            let top = scroll.isFlipped ? region.minY - scroll.bounds.minY : scroll.bounds.maxY - region.maxY
+            let x = Int((region.minX - scroll.bounds.minX) * scaleX)
+            let y = Int(top * scaleY)
+            var darkest: CGFloat = 1
+            var brightest: CGFloat = 0
+            for row in y..<(y + Int(region.height * scaleY)) {
+                for column in x..<(x + Int(region.width * scaleX)) {
+                    guard let color = bitmap.colorAt(x: column, y: row)?.usingColorSpace(.deviceRGB) else { continue }
+                    darkest = min(darkest, color.redComponent)
+                    brightest = max(brightest, color.redComponent)
+                }
+            }
+            return brightest - darkest > 0.3
+        }
+
+        let origin = editor.textContainerOrigin
+        let source = NSRect(x: origin.x + 14, y: origin.y, width: 90, height: 23)
+        let rulerTop = ruler.convert(NSPoint(x: 0, y: origin.y), from: editor).y
+        let number = NSRect(x: ruler.bounds.maxX - 23, y: rulerTop, width: 19, height: 23)
+        guard hasInk(in: source, from: editor), hasInk(in: number, from: ruler) else {
+            throw Failure("Source text and line numbers must both be visible in the rendered scroll view")
+        }
+        print("PASS source text and line numbers are both rendered")
     }
 
     @MainActor static func verifyExternalFormulaReload() async throws {

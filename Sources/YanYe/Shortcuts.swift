@@ -5,7 +5,8 @@ enum WritingCommand: String, CaseIterable, Identifiable, Codable {
     case new, open, save, close, export, quickFile, commandPalette, shortcuts
     case find, replace, goToLine, suggest, syntaxHelp, comment, lowercase, format, pipe
     case newTableRow, nextLine, previousLine, selectLine, fold, unfold
-    case typeset, chooseRecipe, locatePDF, showPDF, clearBuild, log
+    case typeset, chooseRecipe, locatePDF, showPDF, clearBuild, log, academicAudit
+    case installAcademicSkill, installCLIBridge
     case outline, focusSource, zoomIn, zoomOut, fitWidth
     case promoteSection, demoteSection, item
     case bold, italic, underline, emphasis, roman, typewriter, slanted, smallCaps, normal
@@ -45,6 +46,9 @@ enum WritingCommand: String, CaseIterable, Identifiable, Codable {
         case .showPDF: "显示 PDF 预览"
         case .clearBuild: "清理排版中间文件"
         case .log: "显示排版日志"
+        case .academicAudit: "学术写作检查"
+        case .installAcademicSkill: "引入学术写作 Skill 到工作目录"
+        case .installCLIBridge: "安装 yanye 命令行与 AI 桥接"
         case .outline: "显示或隐藏文稿导航"
         case .focusSource: "聚焦源稿"
         case .zoomIn: "放大 PDF"
@@ -77,9 +81,9 @@ enum WritingCommand: String, CaseIterable, Identifiable, Codable {
 
     var group: String {
         switch self {
-        case .new, .open, .save, .close, .export, .quickFile: "文件"
-        case .typeset, .chooseRecipe, .locatePDF, .showPDF, .clearBuild, .log, .zoomIn, .zoomOut, .fitWidth: "排版与预览"
-        case .commandPalette, .shortcuts, .outline, .focusSource: "窗口"
+        case .new, .open, .save, .close, .export, .quickFile, .installAcademicSkill: "文件"
+        case .typeset, .chooseRecipe, .locatePDF, .showPDF, .clearBuild, .log, .academicAudit, .zoomIn, .zoomOut, .fitWidth: "排版与预览"
+        case .commandPalette, .shortcuts, .outline, .focusSource, .installCLIBridge: "窗口"
         case .promoteSection, .demoteSection, .item, .bold, .italic, .underline, .emphasis, .roman, .typewriter,
              .slanted, .smallCaps, .normal, .superscript, .subscriptText, .mathBold, .mathItalic, .mathRoman,
              .mathTypewriter, .mathSans, .mathBlackboard, .mathCalligraphic, .surround: "LaTeX 写作"
@@ -243,7 +247,7 @@ final class ShortcutStore: ObservableObject {
             .pipe: "alt+.", .newTableRow: "cmd+enter",
             .selectLine: "cmd+l cmd+l", .fold: "cmd+k cmd+[", .unfold: "cmd+1",
             .typeset: "cmd+shift+l", .chooseRecipe: "cmd+shift+alt+l", .locatePDF: "cmd+alt+w",
-            .showPDF: "cmd+alt+v", .clearBuild: "cmd+alt+c", .log: "cmd+shift+alt+o",
+            .showPDF: "cmd+alt+v", .clearBuild: "cmd+alt+c", .log: "cmd+shift+alt+o", .academicAudit: "cmd+shift+a",
             .outline: "cmd+b", .zoomIn: "cmd+=", .zoomOut: "cmd+-", .fitWidth: "cmd+0",
             .promoteSection: "cmd+alt+[", .demoteSection: "cmd+alt+]", .item: "cmd+l cmd+enter",
             .bold: "cmd+l cmd+b", .italic: "cmd+l cmd+i", .underline: "cmd+l cmd+u", .emphasis: "cmd+l cmd+e",

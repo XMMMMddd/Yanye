@@ -659,8 +659,8 @@ private struct SourceFontMenu: View {
 private struct WorkspaceSplit: NSViewControllerRepresentable {
     let model: Workspace
 
-    enum Pane: CaseIterable {
-        case sidebar, source, paper
+    enum Pane: Int, CaseIterable {
+        case sidebar, source, paper, audit
     }
 
     private struct HostedPane: View {
@@ -673,6 +673,7 @@ private struct WorkspaceSplit: NSViewControllerRepresentable {
                 case .sidebar: WorkspaceView(model: model).sidebar
                 case .source: WorkspaceView(model: model).source
                 case .paper: WorkspaceView(model: model).paper
+                case .audit: AcademicAuditView(model: model)
                 }
             }
             .tint(Color(nsColor: PaperPalette.accent))
@@ -701,8 +702,14 @@ private struct WorkspaceSplit: NSViewControllerRepresentable {
             case .paper:
                 item = NSSplitViewItem(viewController: host)
                 item.minimumThickness = 300
-                item.preferredThicknessFraction = 0.43
+                item.preferredThicknessFraction = 0.40
                 item.isCollapsed = !model.showingPreview
+            case .audit:
+                item = NSSplitViewItem(viewController: host)
+                item.minimumThickness = 290
+                item.maximumThickness = 460
+                item.preferredThicknessFraction = 0.24
+                item.isCollapsed = !model.showingAcademicAudit
             }
             if pane != .source {
                 item.canCollapse = false
@@ -734,16 +741,23 @@ private struct WorkspaceSplit: NSViewControllerRepresentable {
                 .receive(on: DispatchQueue.main)
                 .sink { [weak self] visible in self?.setCollapsed(!visible, pane: .paper) }
                 .store(in: &subscriptions)
+            model.$showingAcademicAudit.removeDuplicates().dropFirst()
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] visible in self?.setCollapsed(!visible, pane: .audit) }
+                .store(in: &subscriptions)
         }
 
         private func setCollapsed(_ collapsed: Bool, pane: Pane) {
-            guard let controller, let item = pane == .sidebar ? controller.splitViewItems.first : controller.splitViewItems.last,
-                  item.isCollapsed != collapsed else { return }
+            guard let controller,
+                  controller.splitViewItems.indices.contains(pane.rawValue) else { return }
+            let item = controller.splitViewItems[pane.rawValue]
+            guard item.isCollapsed != collapsed else { return }
             item.isCollapsed = collapsed
             controller.splitView.adjustSubviews()
             controller.splitView.layoutSubtreeIfNeeded()
             guard controller.view.window != nil else { return }
-            if collapsed, let source = controller.splitViewItems.dropFirst().first {
+            if collapsed, controller.splitViewItems.indices.contains(Pane.source.rawValue) {
+                let source = controller.splitViewItems[Pane.source.rawValue]
                 EditorMotion.reveal(source.viewController.view, offset: pane == .sidebar ? 12 : -8,
                                     axis: .horizontal, fadesIn: false)
             } else {
