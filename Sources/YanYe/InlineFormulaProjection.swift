@@ -5,9 +5,10 @@ import WebKit
 @MainActor
 private final class FormulaAtlas: NSObject, WKNavigationDelegate {
     static let fontSize: CGFloat = 24
-    static let batchSize = 8
+    static let batchSize = 32
     private let web: WKWebView
     private var loaded = false
+    private var warmed = false
     private var pending: (() -> Void)?
 
     struct Tile {
@@ -19,7 +20,7 @@ private final class FormulaAtlas: NSObject, WKNavigationDelegate {
     override init() {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        web = WKWebView(frame: NSRect(x: 0, y: 0, width: 768, height: 1024), configuration: configuration)
+        web = WKWebView(frame: NSRect(x: 0, y: 0, width: 768, height: 2048), configuration: configuration)
         super.init()
         web.navigationDelegate = self
         if let url = Bundle.main.url(forResource: "preview", withExtension: "html", subdirectory: "MathPreview") {
@@ -58,8 +59,9 @@ private final class FormulaAtlas: NSObject, WKNavigationDelegate {
               let height = tiles.map({ $0[1] + $0[3] }).max(),
               width > 0, width <= web.bounds.width, height > 0, height <= web.bounds.height else { return nil }
 
-        // Offscreen WebKit can report font metrics before it has painted the glyphs into its backing store.
-        try? await Task.sleep(for: .milliseconds(85))
+        // Offscreen WebKit can report font metrics before painting newly loaded fonts into its backing store.
+        try? await Task.sleep(for: .milliseconds(warmed ? 18 : 55))
+        warmed = true
         let configuration = WKSnapshotConfiguration()
         configuration.rect = NSRect(x: 0, y: 0, width: width, height: height)
         guard let snapshot = try? await web.takeSnapshot(configuration: configuration),
@@ -106,8 +108,14 @@ final class InlineFormulaProjection {
     private lazy var atlas = FormulaAtlas()
     private var cache: [PreviewFormula: Cached] = [:]
     private var cachedScan: (code: NSString, definitions: [String: PreviewMacroDefinition], items: [PreviewInlineFormula])?
+    private var lastProjection: (code: NSString, definitions: [String: PreviewMacroDefinition], editingRanges: [NSRange],
+                                 fontSize: CGFloat, availableWidth: CGFloat, cacheVersion: Int,
+                                 foldedCount: Int)?
+    private var cacheVersion = 0
     private var rendering = false
     private var updating = false
+    private var prewarmedKey: (code: NSString, definitions: [String: PreviewMacroDefinition], window: NSRange, cacheVersion: Int)?
+    private var prewarmTask: Task<Void, Never>?
     var onRender: (() -> Void)?
 
     init(editor: ManuscriptTextView) {
@@ -123,71 +131,198 @@ final class InlineFormulaProjection {
         return items
     }
 
+    private func itemIndex(atOrAfter offset: Int, in items: [PreviewInlineFormula]) -> Int {
+        var lower = 0
+        var upper = items.count
+        while lower < upper {
+            let middle = lower + (upper - lower) / 2
+            if NSMaxRange(items[middle].range) < offset { lower = middle + 1 }
+            else { upper = middle }
+        }
+        return lower
+    }
+
+    private func editingFormulaRanges(for selections: [NSRange], in items: [PreviewInlineFormula]) -> [NSRange] {
+        guard !items.isEmpty, !selections.isEmpty else { return [] }
+        var ranges: [NSRange] = []
+        for selection in selections {
+            let start = itemIndex(atOrAfter: selection.location, in: items)
+            var index = start
+            while index < items.count {
+                let range = items[index].range
+                if selection.length > 0 {
+                    if range.location >= NSMaxRange(selection) { break }
+                    if NSIntersectionRange(selection, range).length > 0 {
+                        ranges.append(range)
+                    }
+                } else {
+                    if range.location > selection.location { break }
+                    if selection.location <= NSMaxRange(range) {
+                        ranges.append(range)
+                    }
+                }
+                index += 1
+            }
+        }
+        return ranges
+    }
+
     func macroItem(at selection: NSRange, in map: TeXMathMap, definitions: [String: PreviewMacroDefinition]) -> PreviewInlineFormula? {
         let items = inlineItems(in: map, definitions: definitions)
-        return items.first { item in
-            guard map.region(at: item.range.location) == nil else { return false }
-            return item.range.location < selection.location && NSMaxRange(selection) < NSMaxRange(item.range)
+        let start = itemIndex(atOrAfter: selection.location, in: items)
+        for item in items[start...] {
+            if item.range.location >= selection.location { break }
+            if NSMaxRange(selection) < NSMaxRange(item.range) {
+                return map.region(at: item.range.location) == nil ? item : nil
+            }
         }
+        return nil
     }
 
     func update(_ map: TeXMathMap, definitions: [String: PreviewMacroDefinition]) {
-        guard let editor, !updating, let container = editor.textContainer else { return }
+        guard let editor, !updating, let container = editor.textContainer, let layout = editor.layoutManager else { return }
         updating = true
         defer { updating = false }
 
-        let viewport = editor.visibleRect
-        let x = editor.textContainerOrigin.x
-        let first = editor.characterIndexForInsertion(at: NSPoint(x: x, y: viewport.minY))
-        let last = editor.characterIndexForInsertion(at: NSPoint(x: x, y: viewport.maxY))
-        let visible = NSRange(location: min(first, last), length: abs(last - first) + 1)
-        let nearbyStart = max(0, visible.location - 500)
-        let nearbyEnd = NSMaxRange(visible) + 1200
         let selections = editor.selectedRanges.map(\.rangeValue)
         let fontSize = (editor.typingAttributes[.font] as? NSFont)?.pointSize ?? 16
         let availableWidth = container.size.width - 2 * container.lineFragmentPadding
+        let foldedCount = editor.folding.inlineFormulas.count
+        let items = inlineItems(in: map, definitions: definitions)
+        let editingRanges = editingFormulaRanges(for: selections, in: items)
+        let projectionUnchanged = lastProjection.map {
+            $0.code === map.code && $0.definitions == definitions && $0.editingRanges == editingRanges &&
+            $0.fontSize == fontSize && $0.availableWidth == availableWidth &&
+            $0.cacheVersion == cacheVersion && $0.foldedCount == foldedCount
+        } == true
+
+        let viewport = editor.visibleRect
+        let rect = NSRect(x: 0, y: max(0, viewport.minY - editor.textContainerOrigin.y),
+                          width: max(1, container.size.width), height: max(1, viewport.height + editor.textContainerOrigin.y))
+        let visibleGlyphs = layout.glyphRange(forBoundingRectWithoutAdditionalLayout: rect, in: container)
+        let visible = layout.characterRange(forGlyphRange: visibleGlyphs, actualGlyphRange: nil)
         let length = editor.textStorage?.length ?? 0
+        let nearbyStart = max(0, visible.location - 2000)
+        let nearbyEnd = min(length, NSMaxRange(visible) + 3500)
+        let prewarmStart = max(0, visible.location - 40_000)
+        let prewarmEnd = min(length, NSMaxRange(visible) + 40_000)
+        let prewarmWindow = NSRange(location: prewarmStart, length: max(0, prewarmEnd - prewarmStart))
+
+        let allPrewarmed = prewarmedKey.map {
+            $0.code === map.code && $0.definitions == definitions &&
+            $0.cacheVersion == cacheVersion &&
+            NSIntersectionRange($0.window, NSRange(location: nearbyStart, length: max(0, nearbyEnd - nearbyStart))) == NSRange(location: nearbyStart, length: max(0, nearbyEnd - nearbyStart))
+        } == true
+        if projectionUnchanged && (allPrewarmed || rendering) { return }
+
         var projected: [SourceFolding.InlineLayout] = []
-        var nearby: [PreviewFormula] = []
-        var requested = Set<PreviewFormula>()
+        var priority: [PreviewFormula] = []
+        var background: [PreviewFormula] = []
+        var requestedPriority = Set<PreviewFormula>()
+        var requestedBackground = Set<PreviewFormula>()
+        let center = (visible.location + NSMaxRange(visible)) / 2
+        let allowBackgroundPrewarm = cache.count < 900
 
-        for item in inlineItems(in: map, definitions: definitions) {
-            let range = item.range
-            guard NSMaxRange(range) <= length, !editor.folding.isFolded(at: range.location) else { continue }
-            let formula = item.formula
+        if !projectionUnchanged {
+            projected.reserveCapacity(items.count)
+            let editingSet = Set(editingRanges)
+            for item in items {
+                let range = item.range
+                guard NSMaxRange(range) <= length, !editor.folding.isFolded(at: range.location) else { continue }
+                let formula = item.formula
 
-            if NSMaxRange(range) > nearbyStart && range.location < nearbyEnd, requested.insert(formula).inserted {
-                nearby.append(formula)
+                if cache[formula] == nil {
+                    if NSMaxRange(range) > nearbyStart && range.location < nearbyEnd {
+                        if requestedPriority.insert(formula).inserted { priority.append(formula) }
+                    } else if allowBackgroundPrewarm, NSMaxRange(range) > prewarmStart && range.location < prewarmEnd,
+                              requestedBackground.insert(formula).inserted {
+                        background.append(formula)
+                    }
+                }
+                guard case .rendered(let tile) = cache[formula], availableWidth > 1, !editingSet.contains(range) else { continue }
+                let scale = min(fontSize / FormulaAtlas.fontSize, availableWidth / tile.size.width)
+                let size = NSSize(width: tile.size.width * scale, height: tile.size.height * scale)
+                projected.append(SourceFolding.InlineLayout(range: range, body: item.body, image: tile.mask,
+                                                            size: size, baseline: tile.baseline * scale))
             }
-            guard case .rendered(let tile) = cache[formula], availableWidth > 1 else { continue }
-            let editing = selections.contains { selection in
-                if selection.length > 0 { return NSIntersectionRange(selection, range).length > 0 }
-                return range.location < selection.location && selection.location < NSMaxRange(range)
+            editor.folding.setInlineFormulas(projected, in: editor)
+            lastProjection = (map.code, definitions, editingRanges, fontSize, availableWidth, cacheVersion, editor.folding.inlineFormulas.count)
+        } else {
+            let startIndex = itemIndex(atOrAfter: prewarmStart, in: items)
+            for item in items[startIndex...] {
+                let range = item.range
+                if range.location >= prewarmEnd { break }
+                guard NSMaxRange(range) <= length, !editor.folding.isFolded(at: range.location) else { continue }
+                let formula = item.formula
+                guard cache[formula] == nil else { continue }
+                if NSMaxRange(range) > nearbyStart && range.location < nearbyEnd {
+                    if requestedPriority.insert(formula).inserted { priority.append(formula) }
+                } else if allowBackgroundPrewarm, requestedBackground.insert(formula).inserted {
+                    background.append(formula)
+                }
             }
-            guard !editing else { continue }
-            let scale = min(fontSize / FormulaAtlas.fontSize, availableWidth / tile.size.width)
-            let size = NSSize(width: tile.size.width * scale, height: tile.size.height * scale)
-            projected.append(SourceFolding.InlineLayout(range: range, body: item.body, image: tile.mask,
-                                                        size: size, baseline: tile.baseline * scale))
         }
 
-        editor.folding.setInlineFormulas(projected, in: editor)
-        let batch = Array(nearby.lazy.filter { self.cache[$0] == nil }.prefix(FormulaAtlas.batchSize))
+        let batch: [PreviewFormula]
+        let isBackground: Bool
+        if !priority.isEmpty {
+            batch = Array(priority.prefix(FormulaAtlas.batchSize))
+            isBackground = false
+        } else if !background.isEmpty {
+            // Pre-warm nearby document formulas closest to the current viewport so scrolling stays instant.
+            let startIndex = itemIndex(atOrAfter: prewarmStart, in: items)
+            let nearCenter = items[startIndex...]
+                .prefix(while: { $0.range.location < prewarmEnd })
+                .filter { cache[$0.formula] == nil }
+                .sorted { abs($0.range.location - center) < abs($1.range.location - center) }
+            var unique: [PreviewFormula] = []
+            var seen = Set<PreviewFormula>()
+            for item in nearCenter {
+                if seen.insert(item.formula).inserted {
+                    unique.append(item.formula)
+                    if unique.count >= FormulaAtlas.batchSize { break }
+                }
+            }
+            batch = unique
+            isBackground = true
+        } else {
+            prewarmedKey = (map.code, definitions, prewarmWindow, cacheVersion)
+            return
+        }
+        prewarmedKey = nil
+
         guard !rendering, !batch.isEmpty else { return }
-        rendering = true
-        atlas.render(batch) { [weak self] results in
-            guard let self else { return }
-            self.rendering = false
-            for (formula, tile) in zip(batch, results) {
-                self.cache[formula] = tile.map(Cached.rendered) ?? .unsupported
+        prewarmTask?.cancel()
+        prewarmTask = nil
+        let startBatch: () -> Void = { [weak self] in
+            guard let self, !self.rendering else { return }
+            self.rendering = true
+            self.atlas.render(batch) { [weak self] results in
+                guard let self else { return }
+                self.rendering = false
+                for (formula, tile) in zip(batch, results) {
+                    self.cache[formula] = tile.map(Cached.rendered) ?? .unsupported
+                }
+                self.cacheVersion &+= 1
+                // Preserve the formulas needed near the viewport when evicting.
+                if self.cache.count > 1024 {
+                    let keep = Set(items.lazy.filter {
+                        NSMaxRange($0.range) > nearbyStart && $0.range.location < nearbyEnd
+                    }.map(\.formula))
+                    let remove = Array(self.cache.keys.lazy.filter { !keep.contains($0) }.prefix(self.cache.count - 1024))
+                    for key in remove { self.cache.removeValue(forKey: key) }
+                }
+                self.onRender?()
             }
-            // Preserve the formulas needed by the current viewport when evicting.
-            if self.cache.count > 384 {
-                let keep = Set(nearby)
-                let remove = Array(self.cache.keys.lazy.filter { !keep.contains($0) }.prefix(self.cache.count - 384))
-                for key in remove { self.cache.removeValue(forKey: key) }
+        }
+        if isBackground {
+            prewarmTask = Task {
+                try? await Task.sleep(for: .milliseconds(20))
+                guard !Task.isCancelled else { return }
+                startBatch()
             }
-            self.onRender?()
+        } else {
+            startBatch()
         }
     }
 }

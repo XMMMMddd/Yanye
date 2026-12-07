@@ -1,43 +1,121 @@
 import AppKit
+import SwiftUI
 
 let output = URL(fileURLWithPath: CommandLine.arguments[1])
-let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1024, pixelsHigh: 1024,
-    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
-    bytesPerRow: 0, bitsPerPixel: 0)!
-NSGraphicsContext.saveGraphicsState()
-NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
-let frame = NSRect(x: 100, y: 100, width: 824, height: 824)
-let tile = NSBezierPath(roundedRect: frame, xRadius: 185, yRadius: 185)
-NSGradient(starting: NSColor(srgbRed: 0.20, green: 0.46, blue: 0.39, alpha: 1),
-           ending: NSColor(srgbRed: 0.10, green: 0.26, blue: 0.22, alpha: 1))?.draw(in: tile, angle: -60)
-NSColor(srgbRed: 0.98, green: 0.96, blue: 0.88, alpha: 1).setFill()
-let paper = NSBezierPath()
-paper.move(to: NSPoint(x: 348, y: 720))
-paper.line(to: NSPoint(x: 579, y: 720))
-paper.line(to: NSPoint(x: 686, y: 613))
-paper.line(to: NSPoint(x: 686, y: 342))
-paper.curve(to: NSPoint(x: 654, y: 310), controlPoint1: NSPoint(x: 686, y: 318), controlPoint2: NSPoint(x: 678, y: 310))
-paper.line(to: NSPoint(x: 370, y: 310))
-paper.curve(to: NSPoint(x: 338, y: 342), controlPoint1: NSPoint(x: 346, y: 310), controlPoint2: NSPoint(x: 338, y: 318))
-paper.line(to: NSPoint(x: 338, y: 700))
-paper.curve(to: NSPoint(x: 348, y: 720), controlPoint1: NSPoint(x: 338, y: 709), controlPoint2: NSPoint(x: 340, y: 720))
-paper.close()
-paper.fill()
+let size = 1024
+let bitmap = NSBitmapImageRep(
+    bitmapDataPlanes: nil,
+    pixelsWide: size,
+    pixelsHigh: size,
+    bitsPerSample: 8,
+    samplesPerPixel: 4,
+    hasAlpha: true,
+    isPlanar: false,
+    colorSpaceName: .deviceRGB,
+    bytesPerRow: 0,
+    bitsPerPixel: 0
+)!
 
-NSColor(srgbRed: 0.81, green: 0.83, blue: 0.72, alpha: 1).setFill()
-let fold = NSBezierPath()
-fold.move(to: NSPoint(x: 579, y: 720))
-fold.line(to: NSPoint(x: 579, y: 613))
-fold.line(to: NSPoint(x: 686, y: 613))
-fold.close()
-fold.fill()
+let context = NSGraphicsContext(bitmapImageRep: bitmap)!.cgContext
+let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
 
-let glyph = "λ" as NSString
-let attributes: [NSAttributedString.Key: Any] = [
-    .font: NSFont(name: "Georgia", size: 234) ?? NSFont.systemFont(ofSize: 234),
-    .foregroundColor: NSColor(srgbRed: 0.13, green: 0.35, blue: 0.28, alpha: 1)
-]
-glyph.draw(at: NSPoint(x: 512 - glyph.size(withAttributes: attributes).width / 2, y: 360),
-           withAttributes: attributes)
-NSGraphicsContext.restoreGraphicsState()
-try bitmap.representation(using: .png, properties: [:])!.write(to: output)
+func color(_ hex: UInt32, alpha: CGFloat = 1) -> CGColor {
+    CGColor(srgbRed: CGFloat((hex >> 16) & 255) / 255,
+            green: CGFloat((hex >> 8) & 255) / 255,
+            blue: CGFloat(hex & 255) / 255, alpha: alpha)
+}
+
+func fill(_ path: CGPath, color: CGColor) {
+    context.setFillColor(color)
+    context.addPath(path)
+    context.fillPath()
+}
+
+func shade(_ path: CGPath, from top: UInt32, to bottom: UInt32) {
+    let bounds = path.boundingBoxOfPath
+    let gradient = CGGradient(colorsSpace: colorSpace, colors: [color(top), color(bottom)] as CFArray,
+                              locations: nil)!
+    context.saveGState()
+    context.addPath(path)
+    context.clip()
+    context.drawLinearGradient(gradient, start: CGPoint(x: bounds.midX, y: bounds.maxY),
+                               end: CGPoint(x: bounds.midX, y: bounds.minY), options: [])
+    context.restoreGState()
+}
+
+func shadow(_ path: CGPath, fillColor: CGColor, tint: CGColor, offset: CGSize, blur: CGFloat) {
+    context.saveGState()
+    context.setShadow(offset: offset, blur: blur, color: tint)
+    fill(path, color: fillColor)
+    context.restoreGState()
+}
+
+let tile = RoundedRectangle(cornerRadius: 185.4, style: .continuous)
+    .path(in: CGRect(x: 100, y: 100, width: 824, height: 824)).cgPath
+shadow(tile, fillColor: color(0xFFFFFF), tint: color(0x101828, alpha: 0.24),
+       offset: CGSize(width: 0, height: -12), blur: 28)
+shade(tile, from: 0xFFFFFF, to: 0xF7F9FD)
+context.addPath(tile)
+context.setStrokeColor(color(0xD5DCE7, alpha: 0.66))
+context.setLineWidth(2)
+context.strokePath()
+
+// The diagonal corner keeps the rear layer readable as a document.
+let page = CGMutablePath()
+page.move(to: CGPoint(x: 413, y: 762))
+page.addLine(to: CGPoint(x: 656, y: 762))
+page.addQuadCurve(to: CGPoint(x: 683, y: 751), control: CGPoint(x: 672, y: 762))
+page.addLine(to: CGPoint(x: 769, y: 665))
+page.addQuadCurve(to: CGPoint(x: 780, y: 638), control: CGPoint(x: 780, y: 654))
+page.addLine(to: CGPoint(x: 780, y: 311))
+page.addQuadCurve(to: CGPoint(x: 735, y: 266), control: CGPoint(x: 780, y: 266))
+page.addLine(to: CGPoint(x: 413, y: 266))
+page.addQuadCurve(to: CGPoint(x: 368, y: 311), control: CGPoint(x: 368, y: 266))
+page.addLine(to: CGPoint(x: 368, y: 717))
+page.addQuadCurve(to: CGPoint(x: 413, y: 762), control: CGPoint(x: 368, y: 762))
+page.closeSubpath()
+shadow(page, fillColor: color(0x2B65D4), tint: color(0x244F94, alpha: 0.27),
+       offset: CGSize(width: 0, height: -14), blur: 24)
+shade(page, from: 0x4FA6F3, to: 0x2453B7)
+
+let fold = CGMutablePath()
+fold.move(to: CGPoint(x: 656, y: 762))
+fold.addLine(to: CGPoint(x: 656, y: 683))
+fold.addQuadCurve(to: CGPoint(x: 686, y: 653), control: CGPoint(x: 656, y: 653))
+fold.addLine(to: CGPoint(x: 778, y: 653))
+fold.addQuadCurve(to: CGPoint(x: 769, y: 665), control: CGPoint(x: 774, y: 660))
+fold.addLine(to: CGPoint(x: 683, y: 751))
+fold.addQuadCurve(to: CGPoint(x: 656, y: 762), control: CGPoint(x: 672, y: 762))
+fold.closeSubpath()
+shade(fold, from: 0xBAE8FF, to: 0x73BBF8)
+
+for (y, width): (CGFloat, CGFloat) in [(573, 181), (513, 181), (453, 128)] {
+    let line = CGPath(roundedRect: CGRect(x: 527, y: y, width: width, height: 26),
+                      cornerWidth: 13, cornerHeight: 13, transform: nil)
+    fill(line, color: color(0xE4F4FF, alpha: 0.83))
+}
+
+let badge = RoundedRectangle(cornerRadius: 48, style: .continuous)
+    .path(in: CGRect(x: 244, y: 378, width: 254, height: 254)).cgPath
+shadow(badge, fillColor: color(0x153F9E), tint: color(0x13295E, alpha: 0.38),
+       offset: CGSize(width: 1, height: -12), blur: 20)
+shade(badge, from: 0x326FE6, to: 0x173C9C)
+context.addPath(badge)
+context.setStrokeColor(color(0xC0DCFF, alpha: 0.28))
+context.setLineWidth(3)
+context.strokePath()
+
+let monogram = CGMutablePath()
+monogram.move(to: CGPoint(x: 321, y: 560))
+monogram.addLine(to: CGPoint(x: 371, y: 500))
+monogram.addLine(to: CGPoint(x: 421, y: 560))
+monogram.move(to: CGPoint(x: 371, y: 500))
+monogram.addLine(to: CGPoint(x: 371, y: 449))
+context.setStrokeColor(color(0xFFFFFF))
+context.setLineCap(.round)
+context.setLineJoin(.round)
+context.setLineWidth(35)
+context.addPath(monogram)
+context.strokePath()
+
+try bitmap.representation(using: .png, properties: [:])!.write(to: output, options: .atomic)

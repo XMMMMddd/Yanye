@@ -7,7 +7,14 @@ import QuartzCore
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         Task {
-            do { try await run(); exit(0) }
+            do {
+                if CommandLine.arguments.contains("--external-reload") {
+                    try await verifyExternalFormulaReload()
+                } else {
+                    try await run()
+                }
+                exit(0)
+            }
             catch { print(error); exit(1) }
         }
         app.run()
@@ -134,7 +141,215 @@ import QuartzCore
         editor.moveUp(nil)
         precondition(editor.selectedRange().location == upperEnd - 1 && editor.selectionAffinity == .downstream,
                      "Expected moveUp to snap before soft-wrap space, got \(editor.selectedRange().location) vs \(upperEnd - 1)")
+
+        let lineCap = secondRange.length
+        let hyphenText = String(repeating: "a", count: max(1, lineCap - 10)) + " exposure-outcome pairs\n"
+        editor.replace(NSRange(location: 0, length: editor.textStorage!.length), with: hyphenText)
+        let dashLoc = (editor.string as NSString).range(of: "-").location
+        let dashLine = manager.lineFragmentRect(forGlyphAt: manager.glyphIndexForCharacter(at: dashLoc), effectiveRange: nil)
+        let afterDashLine = manager.lineFragmentRect(forGlyphAt: manager.glyphIndexForCharacter(at: dashLoc + 1), effectiveRange: nil)
+        precondition(dashLine.minY != afterDashLine.minY, "Expected wrap right after hyphen")
+        editor.setSelectedRange(NSRange(location: dashLoc, length: 0))
+        editor.moveRight(nil)
+        precondition(editor.selectedRange().location == dashLoc + 1 && editor.selectionAffinity == .upstream,
+                     "Expected moveRight to stop at exposure-|")
+        editor.moveRight(nil)
+        precondition(editor.selectedRange().location == dashLoc + 1 && editor.selectionAffinity == .downstream,
+                     "Expected second moveRight to move to |outcome")
+        editor.moveLeft(nil)
+        precondition(editor.selectedRange().location == dashLoc + 1 && editor.selectionAffinity == .upstream,
+                     "Expected moveLeft to step back to exposure-|")
+        editor.moveLeft(nil)
+        precondition(editor.selectedRange().location == dashLoc,
+                     "Expected second moveLeft to move before '-'")
+
+        // Verify the right textContainerInset margin routes hits to the editor.
+        let rightStripPoint = NSPoint(x: editor.frame.maxX - 5, y: editor.textContainerOrigin.y + 12)
+        precondition(editor.hitTest(rightStripPoint) === editor,
+                     "Expected right textContainerInset margin to hit ManuscriptTextView")
         print("PASS soft-wrap line end snaps tight against last visible character")
+
+        // Verify inline math stays expanded when the caret touches either boundary ($...$| or |$...$).
+        let inlineText = "Before $S\\times S\\to S$ After\n"
+        editor.replace(NSRange(location: 0, length: editor.textStorage!.length), with: inlineText)
+        let formulaStart = (editor.string as NSString).range(of: "$").location
+        let formulaEnd = (editor.string as NSString).range(of: "$ After").location + 1
+        editor.setSelectedRange(NSRange(location: 0, length: 0))
+        try await wait("inline formula collapses when caret is away") {
+            editor.folding.inlineFormulas.count == 1
+        }
+        editor.setSelectedRange(NSRange(location: formulaStart, length: 0))
+        try await wait("inline formula expands at left edge") {
+            editor.folding.inlineFormulas.isEmpty
+        }
+        editor.setSelectedRange(NSRange(location: formulaEnd, length: 0))
+        editor.math?.refreshPreview()
+        precondition(editor.folding.inlineFormulas.isEmpty, "Expected inline formula to stay expanded at right edge")
+        editor.setSelectedRange(NSRange(location: formulaEnd + 1, length: 0))
+        try await wait("inline formula collapses after leaving right edge") {
+            editor.folding.inlineFormulas.count == 1
+        }
+        print("PASS inline formula expands at both left and right caret boundaries")
+
+        // Verify per-token syntax highlighting inside math formulas ($c_1,c_2$ and $S\times S\to S$).
+        let mathSample = "存在正数 $c_1,c_2$ 和 $S\\times S\\to S$。\n"
+        editor.replace(NSRange(location: 0, length: editor.textStorage!.length), with: mathSample)
+        try await Task.sleep(for: .milliseconds(150))
+        func fgColor(at offset: Int) -> NSColor? {
+            editor.layoutManager?.temporaryAttributes(atCharacterIndex: offset, effectiveRange: nil)[.foregroundColor] as? NSColor
+        }
+        let c1Start = (editor.string as NSString).range(of: "$c_1").location
+        let timesStart = (editor.string as NSString).range(of: "\\times").location
+        precondition(fgColor(at: c1Start) == PaperPalette.mathDelimiter, "Expected $ delimiter color")
+        precondition(fgColor(at: c1Start + 1) == PaperPalette.math, "Expected variable math color")
+        precondition(fgColor(at: c1Start + 2) == PaperPalette.command, "Expected '_' operator color")
+        precondition(fgColor(at: c1Start + 3) == PaperPalette.mathNumber, "Expected '1' number color")
+        precondition(fgColor(at: timesStart) == PaperPalette.mathCommand, "Expected \\times command color")
+        print("PASS math token syntax highlighting applies distinct colors")
+
+        // Verify align* with \qedhere renders cleanly instead of failing KaTeX.
+        let qedAlign = "于是\n\\begin{align*}\n  \\frac{\\psi''(\\alpha^*)}{v_2} = o_p(1). \\qedhere\n\\end{align*}\n"
+        editor.replace(NSRange(location: 0, length: editor.textStorage!.length), with: qedAlign)
+        editor.setSelectedRange(NSRange(location: 0, length: 0))
+        try await wait("align* with qedhere renders and collapses") {
+            editor.folding.formulas.first?.showsSource == false
+                && editor.subviews.contains { $0.identifier?.rawValue == "InlineMathPreview" && !$0.isHidden }
+        }
+        print("PASS align* with \\qedhere renders in place")
+
+        try await verifyInlineFormulaReflow(in: editor, window: window)
+        try await verifyExternalFormulaReload()
+    }
+
+    @MainActor static func verifyExternalFormulaReload() async throws {
+        guard let engine = Typesetter.executable("pdflatex"), Typesetter.executable("synctex") != nil else { return }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("YanYe-FormulaReload-\(UUID())")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let source = folder.appendingPathComponent("main.tex")
+        let preamble = #"""
+        \documentclass{article}
+        \newcommand{\cutoff}{\(P<0.05\)}
+        \begin{document}
+        """# + "\n"
+        let formulaLine = #"Threshold \cutoff\ with estimate \(5\times10^{-8}\)."# + "\n"
+        let tail = String(repeating: "% Ignored padding for the large-document path.\n", count: 1500) + "\\end{document}\n"
+        let first = preamble + "Results before the external changes.\n" + formulaLine + tail
+
+        func build() async throws {
+            try await Task.detached {
+                let process = Process()
+                process.executableURL = engine
+                process.currentDirectoryURL = folder
+                process.arguments = ["-synctex=1", "-interaction=batchmode", "-halt-on-error", "./main.tex"]
+                process.standardOutput = FileHandle.nullDevice
+                process.standardError = FileHandle.nullDevice
+                try process.run()
+                process.waitUntilExit()
+                precondition(process.terminationStatus == 0, "External TeX build failed")
+            }.value
+        }
+
+        try first.write(to: source, atomically: true, encoding: .utf8)
+        try await build()
+        let controller = try ManuscriptWindow(file: source, example: false)
+        controller.showWindow(nil)
+        defer { controller.close() }
+        let model = controller.model
+        func resultFormulas(in editor: ManuscriptTextView) -> [SourceFolding.InlineLayout] {
+            let resultLine = (editor.string as NSString).range(of: formulaLine)
+            return editor.folding.inlineFormulas.filter { NSLocationInRange($0.range.location, resultLine) }
+        }
+        try await wait("initial external preview and inline formulas") {
+            model.syncDocument != nil && model.editor.map { resultFormulas(in: $0).count } == 2
+        }
+        let editor = model.editor!
+        let initial = resultFormulas(in: editor)
+
+        for pass in 1...2 {
+            var changed = first
+            for edit in 1...5 {
+                let insert = String(repeating: "Updated comparison results, edition \(pass).\n", count: pass * 4 + edit)
+                changed = preamble + insert + formulaLine + tail.replacingOccurrences(of: "padding", with: "comments")
+                try changed.write(to: source, atomically: true, encoding: .utf8)
+            }
+            try await build()
+            try await wait("external source revision \(pass)") { editor.string == changed }
+            let reloaded = resultFormulas(in: editor)
+            guard reloaded.count == initial.count else {
+                throw Failure("Cached formulas disappeared when the external source became visible")
+            }
+            for (previous, current) in zip(initial, reloaded) {
+                let currentText = (changed as NSString).substring(with: current.range)
+                precondition(current.range.location > previous.range.location)
+                precondition(formulaLine.contains(currentText) && current.image === previous.image,
+                             "Expected cached inline math at the updated source ranges")
+            }
+        }
+        print("PASS external batch rewrites reuse inline formulas at their updated offsets")
+    }
+
+    @MainActor static func verifyInlineFormulaReflow(in editor: ManuscriptTextView, window: NSWindow) async throws {
+        let source = #"""
+        \newcommand{\cutoff}{\(P\) value \(<5\times10^{-8}\)}
+        \begin{document}
+        \caption{Estimates for all ordered pairs reaching \cutoff\ at either screening threshold. Test results apply when \(P\) value \(<0.05\).}
+        \end{document}
+        """#
+        let caption = (source as NSString).range(of: #"\caption"#).location
+        let manager = editor.layoutManager!
+        editor.replace(NSRange(location: 0, length: editor.textStorage!.length), with: source)
+        editor.setSelectedRange(NSRange(location: 0, length: 0))
+        let height = window.contentView!.bounds.height
+        window.setContentSize(NSSize(width: 1380, height: height))
+
+        func positions() -> [NSRect] {
+            editor.folding.inlineFormulas.filter { $0.range.location > caption }.map { formula in
+                let glyph = manager.glyphIndexForCharacter(at: formula.range.location)
+                let line = manager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+                let position = manager.location(forGlyphAt: glyph)
+                let origin = editor.textContainerOrigin
+                return NSRect(x: origin.x + line.minX + position.x,
+                              y: origin.y + line.minY + position.y - formula.baseline,
+                              width: formula.size.width, height: formula.size.height)
+            }
+        }
+
+        func layersMatch(_ expected: [NSRect]) -> Bool {
+            let host = editor.subviews.first { $0.identifier?.rawValue == "InlineFormulaLayerHost" }
+            guard expected.count == 3, let host, !host.isHidden, let layers = host.layer?.sublayers else { return false }
+            return expected.allSatisfy { rect in
+                layers.contains { layer in
+                    !layer.isHidden && abs(layer.frame.minX - rect.minX) < 0.5
+                        && abs(layer.frame.minY - rect.minY) < 0.5
+                        && abs(layer.frame.width - rect.width) < 0.5
+                        && abs(layer.frame.height - rect.height) < 0.5
+                }
+            }
+        }
+
+        try await wait("inline formula layers match the wide layout") { layersMatch(positions()) }
+        let wide = positions()
+        let visibleTop = editor.visibleRect.minY
+        window.setContentSize(NSSize(width: 900, height: height))
+        try await wait("inline formula layers follow soft wraps after narrowing the editor") {
+            let narrow = positions()
+            return narrow.last?.minY != wide.last?.minY && layersMatch(narrow)
+        }
+        precondition(editor.visibleRect.minY == visibleTop, "Expected reflow without scrolling")
+        print("PASS inline formula layers follow soft wraps without scrolling")
+
+        let narrow = positions()
+        let text = source as NSString
+        let previousLine = text.lineRange(for: text.range(of: #"\begin{document}"#))
+        let block = SourceFolding.FormulaLayout(range: previousLine, anchor: NSMaxRange(previousLine) - 1,
+                                               height: 46, showsSource: true)
+        editor.folding.setFormulas([block], in: editor)
+        try await wait("inline formula layers follow the height of an earlier block") {
+            let shifted = positions()
+            return shifted.last?.minY != narrow.last?.minY && layersMatch(shifted)
+        }
+        print("PASS inline formula layers follow earlier block height changes")
     }
 
     struct Failure: Error, CustomStringConvertible { let description: String; init(_ description: String) { self.description = description } }

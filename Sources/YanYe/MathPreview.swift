@@ -8,48 +8,27 @@ final class MathPreview: NSObject, WKNavigationDelegate {
     }
 
     private final class Bubble: NSView {
-        var pointer: (x: CGFloat, below: Bool)?
-        static let tipHeight: CGFloat = 6
+        private let glass = LiquidGlassSurfaceView(cornerRadius: 10, blending: .withinWindow, glassTintAlpha: 0.30)
+
+        var contentHost: NSView { glass.contentContainer }
+
+        override init(frame frameRect: NSRect) {
+            super.init(frame: frameRect)
+            wantsLayer = true
+            glass.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(glass)
+            NSLayoutConstraint.activate([
+                glass.leadingAnchor.constraint(equalTo: leadingAnchor),
+                glass.trailingAnchor.constraint(equalTo: trailingAnchor),
+                glass.topAnchor.constraint(equalTo: topAnchor),
+                glass.bottomAnchor.constraint(equalTo: bottomAnchor)
+            ])
+        }
+
+        required init?(coder: NSCoder) { fatalError("Use init(frame:)") }
 
         override var isFlipped: Bool { true }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-        override func draw(_ dirtyRect: NSRect) {
-            guard let pointer else { return }
-            var body = bounds.insetBy(dx: 0.5, dy: 0.5)
-            body.size.height -= Self.tipHeight
-            if pointer.below { body.origin.y += Self.tipHeight }
-            let radius: CGFloat = 8
-            let tipX = min(max(pointer.x, body.minX + radius + 5), body.maxX - radius - 5)
-
-            let path = NSBezierPath()
-            path.move(to: NSPoint(x: body.minX + radius, y: body.minY))
-            if pointer.below {
-                path.line(to: NSPoint(x: tipX - 5, y: body.minY))
-                path.line(to: NSPoint(x: tipX, y: body.minY - Self.tipHeight))
-                path.line(to: NSPoint(x: tipX + 5, y: body.minY))
-            }
-            path.appendArc(from: NSPoint(x: body.maxX, y: body.minY),
-                           to: NSPoint(x: body.maxX, y: body.maxY), radius: radius)
-            path.appendArc(from: NSPoint(x: body.maxX, y: body.maxY),
-                           to: NSPoint(x: body.minX, y: body.maxY), radius: radius)
-            if !pointer.below {
-                path.line(to: NSPoint(x: tipX + 5, y: body.maxY))
-                path.line(to: NSPoint(x: tipX, y: body.maxY + Self.tipHeight))
-                path.line(to: NSPoint(x: tipX - 5, y: body.maxY))
-            }
-            path.appendArc(from: NSPoint(x: body.minX, y: body.maxY),
-                           to: NSPoint(x: body.minX, y: body.minY), radius: radius)
-            path.appendArc(from: NSPoint(x: body.minX, y: body.minY),
-                           to: NSPoint(x: body.maxX, y: body.minY), radius: radius)
-            path.close()
-            PaperPalette.floating.setFill()
-            path.fill()
-            NSColor.separatorColor.setStroke()
-            path.lineWidth = 1
-            path.lineJoinStyle = .round
-            path.stroke()
-        }
     }
 
     private struct Request: Equatable {
@@ -114,12 +93,13 @@ final class MathPreview: NSObject, WKNavigationDelegate {
         let view = PreviewView(frame: NSRect(x: 0, y: 0, width: 320, height: 90), configuration: configuration)
         view.navigationDelegate = self
         view.setAccessibilityLabel("当前数学公式预览")
-        view.underPageBackgroundColor = PaperPalette.floating
+        view.setValue(false, forKey: "drawsBackground")
+        view.underPageBackgroundColor = .clear
         view.wantsLayer = true
-        view.layer?.cornerRadius = 8
+        view.layer?.cornerRadius = 10
         view.layer?.masksToBounds = true
         bubble.identifier = NSUserInterfaceItemIdentifier("MathPreview")
-        bubble.addSubview(view)
+        bubble.contentHost.addSubview(view)
         webView = view
         view.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
     }
@@ -173,10 +153,9 @@ final class MathPreview: NSObject, WKNavigationDelegate {
             rect.height > 0 && rect.midY >= viewport.minY && rect.midY <= viewport.maxY ? rect : nil
         }
         let anchor = opener.flatMap { request.display || abs($0.midY - caret.midY) < 1 ? $0 : nil } ?? caret
-        let tip = request.display ? 0 : Bubble.tipHeight
         let width = min(request.display ? 410 : min(420, max(48, renderedSize.width + 20)), viewport.width)
-        let height = (request.display ? 94 : min(108, max(30, renderedSize.height + 12))) + tip
-        let gap: CGFloat = request.display ? 3 : 2
+        let height = request.display ? 94 : min(108, max(30, renderedSize.height + 12))
+        let gap: CGFloat = 4
         let completion = editor.assistance?.suggestionsFrame
         func frames(at line: NSRect) -> [(frame: NSRect, below: Bool)] {
             let x = min(max(line.minX - (request.display ? 0 : 13), viewport.minX), viewport.maxX - width)
@@ -188,7 +167,7 @@ final class MathPreview: NSObject, WKNavigationDelegate {
         let candidates = request.display
             ? (opener == nil ? aroundCaret : frames(at: anchor) + aroundCaret)
             : frames(at: anchor)
-        guard let (frame, below) = candidates.first(where: { placement in
+        guard let (frame, _) = candidates.first(where: { placement in
             viewport.contains(placement.frame) &&
                 (placement.frame.maxY <= caret.minY || placement.frame.minY >= caret.maxY) &&
                 completion?.intersects(placement.frame) != true
@@ -199,16 +178,12 @@ final class MathPreview: NSObject, WKNavigationDelegate {
 
         let appearing = bubble.isHidden
         bubble.frame = frame
-        bubble.pointer = request.display ? nil : (x: anchor.minX - frame.minX, below: below)
+        bubble.layoutSubtreeIfNeeded()
         if request.display {
-            webView.frame = bubble.bounds
+            webView.frame = bubble.contentHost.bounds
         } else {
-            var content = bubble.bounds.insetBy(dx: 9, dy: 5)
-            content.size.height -= tip
-            if below { content.origin.y += tip }
-            webView.frame = content
+            webView.frame = bubble.contentHost.bounds.insetBy(dx: 9, dy: 5)
         }
-        bubble.needsDisplay = true
         bubble.isHidden = false
         if appearing { EditorMotion.reveal(bubble, offset: 3) }
     }

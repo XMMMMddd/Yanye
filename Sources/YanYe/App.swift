@@ -125,6 +125,7 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSMenuItemVa
         do {
             let controller = try ManuscriptWindow(file: file, example: example, template: template)
             controller.model.didSaveNewDocument = { [weak self] in self?.noteOpened($0) }
+            controller.model.openFileInNewWindow = { [weak self] in _ = self?.show(file: $0) }
             controller.closed = { [weak self, weak controller] in
                 self?.windows.removeAll { $0 === controller }
             }
@@ -307,6 +308,7 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSMenuItemVa
             showPicker("选择排版方案", prompt: "搜索排版方案", choices: choices, parent: model.window)
         case .quickFile:
             guard let model else { return }
+            model.refreshProjectFiles(notify: false)
             let choices = model.files.map { file in
                 WritingPicker.Choice(title: model.relativeName(file), detail: file == model.active ? "当前" : "") {
                     if model.openBuffer(file) { model.window?.makeFirstResponder(model.editor) }
@@ -549,16 +551,20 @@ final class ManuscriptWindow: NSWindowController, NSWindowDelegate, NSToolbarDel
         model.$buildState.sink { [weak self] state in
             self?.typesetButton?.isEnabled = state != .running
             self?.typesetControl?.isEnabled = state != .running
-            self?.syncButton?.isEnabled = self?.model.syncDocument != nil
         }.store(in: &subscriptions)
-        model.$pdfData.sink { [weak self] data in
-            self?.exportButton?.isEnabled = data != nil
+        model.$documentPreview.sink { [weak self] preview in
+            self?.exportButton?.isEnabled = preview != nil
+            self?.syncButton?.isEnabled = preview?.syncDocument != nil
         }.store(in: &subscriptions)
     }
 
     required init?(coder: NSCoder) { fatalError("Use init(file:example:template:)") }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool { model.confirmClose() }
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        if model.navigation == .files { model.refreshProjectFiles(notify: false) }
+    }
 
     func windowWillClose(_ notification: Notification) {
         model.cleanup()

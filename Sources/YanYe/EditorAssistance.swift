@@ -355,33 +355,9 @@ private final class SuggestionsView: NSViewController, NSTableViewDataSource, NS
     private final class SelectionRow: NSTableRowView {
         override func drawSelection(in dirtyRect: NSRect) {
             guard isSelected else { return }
-            PaperPalette.activeRow.setFill()
-            NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 0), xRadius: 4, yRadius: 4).fill()
-        }
-    }
-
-    private final class Surface: NSView {
-        override func makeBackingLayer() -> CALayer {
-            let layer = super.makeBackingLayer()
-            layer.cornerRadius = 7
-            layer.borderWidth = 1
-            layer.masksToBounds = true
-            return layer
-        }
-
-        override func updateLayer() {
-            effectiveAppearance.performAsCurrentDrawingAppearance {
-                layer?.cornerRadius = 7
-                layer?.backgroundColor = PaperPalette.floating.cgColor
-                layer?.borderColor = NSColor.separatorColor.cgColor
-            }
-        }
-
-        override var wantsUpdateLayer: Bool { true }
-
-        override func viewDidChangeEffectiveAppearance() {
-            super.viewDidChangeEffectiveAppearance()
-            needsDisplay = true
+            let alpha: CGFloat = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency ? 1.0 : 0.78
+            PaperPalette.activeRow.withAlphaComponent(alpha).setFill()
+            NSBezierPath(roundedRect: bounds.insetBy(dx: 3, dy: 1), xRadius: 5, yRadius: 5).fill()
         }
     }
 
@@ -423,15 +399,15 @@ private final class SuggestionsView: NSViewController, NSTableViewDataSource, NS
         scroll.drawsBackground = false
         scroll.automaticallyAdjustsContentInsets = false
 
-        let wrapper = Surface()
+        let wrapper = LiquidGlassSurfaceView(cornerRadius: 9, blending: .withinWindow, glassTintAlpha: 0.28)
         wrapper.identifier = NSUserInterfaceItemIdentifier("LaTeXSuggestions")
-        wrapper.wantsLayer = true
-        wrapper.addSubview(scroll)
+        let container = wrapper.contentContainer
+        container.addSubview(scroll)
         NSLayoutConstraint.activate([
-            scroll.leadingAnchor.constraint(equalTo: wrapper.leadingAnchor, constant: 1),
-            scroll.trailingAnchor.constraint(equalTo: wrapper.trailingAnchor, constant: -1),
-            scroll.topAnchor.constraint(equalTo: wrapper.topAnchor, constant: padding),
-            scroll.bottomAnchor.constraint(equalTo: wrapper.bottomAnchor, constant: -padding)
+            scroll.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 1),
+            scroll.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -1),
+            scroll.topAnchor.constraint(equalTo: container.topAnchor, constant: padding),
+            scroll.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -padding)
         ])
         view = wrapper
     }

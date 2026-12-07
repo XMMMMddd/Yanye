@@ -92,10 +92,9 @@ struct Manuscript {
         pattern: #"\\(?:documentclass|usepackage|label|ref|eqref|cite\w*|begin|end)\*?(?:\[[^\]]*\])?\{[^{}]*\}|\\[a-zA-Z@]+\*?|\\[^\s]|\$[^$]*\$"#
     )
 
-    init(_ text: String) {
+    init(_ text: String, countWords: Bool = true) {
         let source = text as NSString
         let whole = NSRange(location: 0, length: source.length)
-        let content = NSMutableString(string: text)
         var headings: [ManuscriptHeading] = []
         var bodyStart: Int?
         var bodyEnd = source.length
@@ -126,6 +125,11 @@ struct Manuscript {
         }
         self.headings = headings
         outline = ManuscriptOutline(headings)
+        guard countWords else {
+            words = 0
+            return
+        }
+        let content = NSMutableString(string: text)
         for comment in comments.reversed() {
             content.replaceCharacters(in: comment, with: String(repeating: " ", count: comment.length))
         }

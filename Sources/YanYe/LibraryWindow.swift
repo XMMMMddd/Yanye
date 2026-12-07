@@ -139,7 +139,7 @@ private struct LibraryView: View {
         .padding(.top, 9)
         .frame(width: 172, alignment: .leading)
         .frame(maxHeight: .infinity)
-        .background(Color(nsColor: PaperPalette.sidebar))
+        .background { LibrarySidebarGlass() }
     }
 
     private var header: some View {
@@ -168,11 +168,10 @@ private struct LibraryView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                .padding(.horizontal, 9)
+                .padding(.horizontal, 12)
                 .padding(.vertical, 7)
-                .frame(width: 200)
-                .background(Color(nsColor: PaperPalette.floating), in: RoundedRectangle(cornerRadius: 7))
-                .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(Color.primary.opacity(0.12)) }
+                .frame(width: 210)
+                .yanyeGlassSurface(in: Capsule(), interactive: true)
                 .background {
                     Button("聚焦搜索") { searchFocused = true }
                         .keyboardShortcut("f", modifiers: .command)
@@ -313,7 +312,7 @@ private struct LibraryView: View {
             Button("打开所选文稿") {
                 if let selectedDocument { open(selectedDocument) }
             }
-            .buttonStyle(.borderedProminent)
+            .yanyeProminentGlassButton()
             .keyboardShortcut(.defaultAction)
             .disabled(selectedDocument == nil)
         }
@@ -380,4 +379,33 @@ private struct TemplatePaper: View {
     private func previewHeading(_ title: String) -> some View {
         Text(title).font(.system(size: 5, weight: .semibold, design: .serif))
     }
+}
+
+private struct LibrarySidebarGlass: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        if reduceTransparency {
+            Color(nsColor: PaperPalette.sidebar)
+        } else {
+            ZStack {
+                BehindWindowSidebarMaterial()
+                Color(nsColor: PaperPalette.sidebar)
+                    .opacity(colorScheme == .dark ? 0.24 : 0.34)
+            }
+        }
+    }
+}
+
+private struct BehindWindowSidebarMaterial: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .sidebar
+        view.blendingMode = .behindWindow
+        view.state = .followsWindowActiveState
+        return view
+    }
+
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
 }

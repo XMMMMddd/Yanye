@@ -17,6 +17,13 @@ function typeset(expression, content, display, macros) {
             "\\ensuremath": "#1",
             "\\xspace": "",
             "\\mbox": "\\text{#1}",
+            "\\bm": "\\boldsymbol{#1}",
+            "\\mathbbm": "\\mathbb{#1}",
+            "\\qedhere": "\\quad\\square",
+            "\\qed": "\\quad\\square",
+            "\\intertext": "\\text{#1}\\\\",
+            "\\shortintertext": "\\text{#1}\\\\",
+            "\\allowdisplaybreaks": "",
             ...macros,
             "\\label": "\\YanYeDiscard{#1}",
             "\\YanYeDiscard": "{\\def\\YanYeLabel{#1}}"
@@ -102,6 +109,7 @@ async function renderInSource(formula, dark, size, clear) {
 
 async function renderFloatingPreview(formula, display, dark, size) {
     const page = document.documentElement;
+    page.classList.add("floating-preview");
     page.classList.toggle("compact-preview", !display);
     page.style.fontSize = display ? "" : size + "px";
     await renderFormula(formula.expression, display, dark, formula.macros);

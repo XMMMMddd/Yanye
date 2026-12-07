@@ -4,6 +4,14 @@ import WebKit
 /// A visual projection of standalone equations. TextKit retains the complete TeX source.
 @MainActor
 final class InlineMath {
+    private struct BlockSpec {
+        let range: NSRange
+        let closingEnd: Int
+        let anchor: Int
+        let start: Int
+        let formula: PreviewFormula
+    }
+
     private struct Block {
         let range: NSRange
         let anchor: Int
@@ -12,13 +20,34 @@ final class InlineMath {
         let showsSource: Bool
     }
 
+    private struct SnapshotKey: Hashable {
+        let formula: PreviewFormula
+        let dark: Bool
+        let fontSize: CGFloat
+        let widthBucket: Int
+    }
+
+    private final class SnapshotView: NSImageView {
+        var onClick: (() -> Void)?
+        override func mouseDown(with event: NSEvent) { onClick?() }
+        override func scrollWheel(with event: NSEvent) { enclosingScrollView?.scrollWheel(with: event) }
+        override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
+    }
+
     private weak var editor: ManuscriptTextView?
     private var views: [Int: FormulaView] = [:]
+    private var snapshotViews: [Int: SnapshotView] = [:]
+    private var snapshots: [SnapshotKey: NSImage] = [:]
     private var blocks: [Block] = []
+    private var blockSpecs: [BlockSpec] = []
+    private var lastScan: (code: NSString, macros: [String: String], foldRevision: Int)?
+    private var lastSelectionScan: (code: NSString, macros: [String: String], selection: NSRange, foldRevision: Int)?
     private var measured: [PreviewFormula: (size: NSSize, fontSize: CGFloat)] = [:]
     private var layoutFontSize: CGFloat?
     private var observers: [NSObjectProtocol] = []
     private var viewportChanged: (() -> Void)?
+    private var deferredViewTask: Task<Void, Never>?
+    private var allowDeferredCreation = false
     private var updating = false
 
     init(editor: ManuscriptTextView) {
@@ -48,10 +77,17 @@ final class InlineMath {
     }
 
     func clear() {
+        deferredViewTask?.cancel()
+        deferredViewTask = nil
         blocks.removeAll()
+        blockSpecs.removeAll()
+        lastScan = nil
+        lastSelectionScan = nil
         layoutFontSize = nil
         for view in views.values { view.removeFromSuperview() }
         views.removeAll()
+        for view in snapshotViews.values { view.removeFromSuperview() }
+        snapshotViews.removeAll()
         if let editor { editor.folding.setFormulas([], in: editor) }
     }
 
@@ -69,43 +105,84 @@ final class InlineMath {
         return NSRange(location: startLine.location, length: endLine - startLine.location)
     }
 
+    private func visibleCharacterRange(for editor: ManuscriptTextView) -> NSRange {
+        guard let layout = editor.layoutManager, let container = editor.textContainer else {
+            return NSRange(location: 0, length: 0)
+        }
+        let viewport = editor.visibleRect
+        let origin = editor.textContainerOrigin
+        let rect = NSRect(x: 0, y: max(0, viewport.minY - origin.y),
+                          width: max(1, container.size.width), height: max(1, viewport.height + origin.y))
+        let glyphs = layout.glyphRange(forBoundingRectWithoutAdditionalLayout: rect, in: container)
+        return layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+    }
+
     func update(_ map: TeXMathMap, macros: [String: String]) {
         guard let editor, !updating else { return }
         updating = true
         defer { updating = false }
-        let source = editor.string as NSString
+        let source = map.code
         guard source.length > 0 else { clear(); return }
         let viewport = editor.visibleRect
-        let first = editor.characterIndexForInsertion(at: NSPoint(x: editor.textContainerInset.width, y: viewport.minY))
-        let last = editor.characterIndexForInsertion(at: NSPoint(x: editor.textContainerInset.width, y: viewport.maxY))
-        let nearbyStart = max(0, first - 1500)
+        let visible = visibleCharacterRange(for: editor)
+        let first = visible.location
+        let last = NSMaxRange(visible)
+        let nearbyStart = max(0, first - 2000)
         let nearbyEnd = min(source.length, last + 3000)
         let selection = editor.selectedRange()
-        var all: [Block] = []
-        for region in map.regions {
-            guard let closing = region.closing, let block = Self.standaloneRange(region, in: source), block.length > 0,
-                  !editor.folding.isFolded(at: block.location) else { continue }
-            let expression = region.expression(in: map.code).trimmingCharacters(in: .whitespacesAndNewlines)
-            guard expression.utf16.count <= 12_000 else { continue }
-            // The closing line's newline reserves a preview row. At EOF use the last source character.
-            var contentEnd = 0
-            source.getLineStart(nil, end: nil, contentsEnd: &contentEnd,
-                                for: NSRange(location: closing.location, length: 0))
-            let anchor = min(contentEnd, NSMaxRange(block) - 1)
-            let editing = selection.length == 0
-                ? NSLocationInRange(selection.location, block)
-                    || (selection.location == source.length && selection.location == NSMaxRange(closing))
-                : NSIntersectionRange(selection, block).length != 0
-            guard !expression.isEmpty || editing else { continue }
-            all.append(Block(range: block, anchor: anchor, start: region.body.location,
-                             formula: PreviewFormula(expression, definitions: macros), showsSource: editing))
+        let foldRevision = editor.folding.foldRevision
+        let all: [Block]
+        if let lastSelectionScan, lastSelectionScan.code === map.code, lastSelectionScan.macros == macros,
+           lastSelectionScan.selection == selection, lastSelectionScan.foldRevision == foldRevision {
+            all = blocks
+        } else {
+            let specs: [BlockSpec]
+            if let lastScan, lastScan.code === map.code, lastScan.macros == macros, lastScan.foldRevision == foldRevision {
+                specs = blockSpecs
+            } else {
+                var scanned: [BlockSpec] = []
+                for region in map.regions {
+                    guard let closing = region.closing, let block = Self.standaloneRange(region, in: source), block.length > 0,
+                          !editor.folding.isFolded(at: block.location) else { continue }
+                    let expression = region.expression(in: map.code).trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard expression.utf16.count <= 12_000 else { continue }
+                    // The closing line's newline reserves a preview row. At EOF use the last source character.
+                    var contentEnd = 0
+                    source.getLineStart(nil, end: nil, contentsEnd: &contentEnd,
+                                        for: NSRange(location: closing.location, length: 0))
+                    let anchor = min(contentEnd, NSMaxRange(block) - 1)
+                    scanned.append(BlockSpec(range: block, closingEnd: NSMaxRange(closing), anchor: anchor,
+                                             start: region.body.location,
+                                             formula: PreviewFormula(expression, definitions: macros)))
+                }
+                blockSpecs = scanned
+                lastScan = (map.code, macros, foldRevision)
+                specs = scanned
+            }
+            var resolved: [Block] = []
+            resolved.reserveCapacity(specs.count)
+            for spec in specs {
+                let block = spec.range
+                let showsSource = selection.length == 0
+                    ? NSLocationInRange(selection.location, block)
+                        || (selection.location == source.length && selection.location == spec.closingEnd)
+                    : NSIntersectionRange(selection, block).length != 0
+                guard !spec.formula.expression.isEmpty || showsSource else { continue }
+                resolved.append(Block(range: block, anchor: spec.anchor, start: spec.start,
+                                      formula: spec.formula, showsSource: showsSource))
+            }
+            blocks = resolved
+            lastSelectionScan = (map.code, macros, selection, foldRevision)
+            all = resolved
         }
-        blocks = all
+        if all.isEmpty && views.isEmpty && snapshotViews.isEmpty && editor.folding.formulas.isEmpty {
+            return
+        }
         let middle = (first + last) / 2
         let candidates = all
             .filter { $0.range.location < nearbyEnd && NSMaxRange($0.range) >= nearbyStart }
             .sorted { abs($0.range.location - middle) < abs($1.range.location - middle) }
-            .prefix(12)
+            .prefix(24)
         updateViews(for: Array(candidates), viewport: viewport, in: editor)
         layout()
     }
@@ -129,6 +206,11 @@ final class InlineMath {
 
         let dark = editor.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         let fontSize = (editor.typingAttributes[.font] as? NSFont)?.pointSize ?? 16
+        let limitCreation = (editor.textStorage?.length ?? 0) > 40_000
+        let maxNewViews = limitCreation ? (allowDeferredCreation ? 2 : 0) : Int.max
+        allowDeferredCreation = false
+        var createdCount = 0
+        var deferredNeeded = false
         for block in candidates {
             let position = block.range.location
             let view: FormulaView
@@ -141,12 +223,17 @@ final class InlineMath {
                 view = recycled
                 view.reset()
             } else {
+                if createdCount >= maxNewViews {
+                    deferredNeeded = true
+                    continue
+                }
                 guard let created = FormulaView(bundle: .main) else { continue }
+                createdCount += 1
                 view = created
                 view.frame = NSRect(x: 0, y: 0, width: max(100, viewport.width - 60), height: 100)
                 view.isHidden = true
                 editor.addSubview(view, positioned: .below, relativeTo: nil)
-                view.onRendered = { [weak self] formula, size, points in
+                view.onRendered = { [weak self, weak view] formula, size, points in
                     guard let self else { return }
                     if let size, points > 0 {
                         self.measured[formula] = (size, points)
@@ -157,6 +244,9 @@ final class InlineMath {
                         self.measured.removeValue(forKey: formula)
                     }
                     self.layout()
+                    if let view, size != nil, points > 0 {
+                        self.captureSnapshot(of: view, formula: formula, dark: dark, fontSize: points)
+                    }
                 }
             }
             next[position] = view
@@ -165,6 +255,16 @@ final class InlineMath {
         }
         for view in available.values { view.removeFromSuperview() }
         views = next
+        if deferredNeeded {
+            deferredViewTask?.cancel()
+            deferredViewTask = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(35))
+                guard !Task.isCancelled, let self else { return }
+                self.deferredViewTask = nil
+                self.allowDeferredCreation = true
+                self.viewportChanged?()
+            }
+        }
     }
 
     private func edit(position: Int) {
@@ -212,36 +312,86 @@ final class InlineMath {
             }
             return SourceFolding.FormulaLayout(range: block.range, anchor: block.anchor, height: height, showsSource: block.showsSource)
         }
-        let top = frame.minY
-        let origin = editor.textContainerOrigin
-        let character = editor.characterIndexForInsertion(at: NSPoint(x: inset, y: top))
-        func lineTop() -> CGFloat? {
-            guard character < (editor.string as NSString).length else { return nil }
-            return manager.lineFragmentRect(forGlyphAt: manager.glyphIndexForCharacter(at: character), effectiveRange: nil).minY
+        let needsFoldingUpdate = editor.folding.formulas != ready
+        if needsFoldingUpdate {
+            let top = frame.minY
+            let character = visibleCharacterRange(for: editor).location
+            func lineTop() -> CGFloat? {
+                guard character < (editor.textStorage?.length ?? 0) else { return nil }
+                return manager.lineFragmentRect(forGlyphAt: manager.glyphIndexForCharacter(at: character), effectiveRange: nil).minY
+            }
+            let wasInBlock = editor.folding.formulas.contains { NSLocationInRange(character, $0.range) }
+            let previousTop = top > 0 && !wasInBlock ? lineTop() : nil
+            editor.folding.setFormulas(ready, in: editor)
+            manager.ensureLayout(forBoundingRect: NSRect(x: 0, y: max(0, frame.minY - 600),
+                                                         width: max(1, frame.width), height: max(1, frame.height + 1200)),
+                                 in: container)
+            if let previousTop, let newTop = lineTop(), abs(newTop - previousTop) > 0.5 {
+                scroll.contentView.scroll(to: NSPoint(x: frame.minX, y: max(0, top + newTop - previousTop)))
+                scroll.reflectScrolledClipView(scroll.contentView)
+            }
         }
-        let wasInBlock = editor.folding.formulas.contains { NSLocationInRange(character, $0.range) }
-        let previousTop = top > 0 && !wasInBlock ? lineTop() : nil
-        editor.folding.setFormulas(ready, in: editor)
-        manager.ensureLayout(for: container)
         let positions = Set(ready.map(\.range.location))
         for (position, view) in views where !positions.contains(position) && !view.isHidden {
             view.isHidden = true
         }
-        if let previousTop, let newTop = lineTop(), abs(newTop - previousTop) > 0.5 {
-            scroll.contentView.scroll(to: NSPoint(x: frame.minX, y: max(0, top + newTop - previousTop)))
-            scroll.reflectScrolledClipView(scroll.contentView)
+        for (position, snap) in snapshotViews where !positions.contains(position) && !snap.isHidden {
+            snap.isHidden = true
         }
+        let dark = editor.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        let widthBucket = Int((width / 24).rounded())
+        let activeSnaps = snapshotViews.keys.filter { !positions.contains($0) }
+        for position in activeSnaps {
+            snapshotViews.removeValue(forKey: position)?.removeFromSuperview()
+        }
+        let origin = editor.textContainerOrigin
         for formula in ready {
             guard let view = views[formula.range.location] else { continue }
-            guard let rendered = view.renderedFormula, formula.showsSource || rendered == view.formula else {
-                view.isHidden = true
-                continue
-            }
             let glyph = manager.glyphIndexForCharacter(at: formula.anchor)
             let line = manager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
             let placement = NSRect(x: inset, y: origin.y + line.maxY - formula.height, width: width, height: formula.height)
-            if view.frame != placement { view.frame = placement }
-            if view.isHidden { view.isHidden = false }
+            if let rendered = view.renderedFormula, formula.showsSource || rendered == view.formula {
+                if view.frame != placement { view.frame = placement }
+                if view.isHidden { view.isHidden = false }
+                snapshotViews[formula.range.location]?.isHidden = true
+            } else {
+                view.isHidden = true
+                if let targetFormula = view.formula,
+                   let cachedImage = snapshots[SnapshotKey(formula: targetFormula, dark: dark, fontSize: fontSize, widthBucket: widthBucket)] {
+                    let snap: SnapshotView
+                    if let existing = snapshotViews[formula.range.location] {
+                        snap = existing
+                    } else {
+                        snap = SnapshotView()
+                        snap.identifier = NSUserInterfaceItemIdentifier("InlineMathSnapshot")
+                        snap.imageScaling = .scaleNone
+                        snap.imageAlignment = .alignCenter
+                        editor.addSubview(snap, positioned: .below, relativeTo: nil)
+                        snapshotViews[formula.range.location] = snap
+                    }
+                    snap.onClick = view.onClick
+                    if snap.image !== cachedImage { snap.image = cachedImage }
+                    if snap.frame != placement { snap.frame = placement }
+                    if snap.isHidden { snap.isHidden = false }
+                } else {
+                    snapshotViews[formula.range.location]?.isHidden = true
+                }
+            }
+        }
+    }
+
+    private func captureSnapshot(of view: FormulaView, formula: PreviewFormula, dark: Bool, fontSize: CGFloat) {
+        guard !view.isHidden, view.bounds.width > 4, view.bounds.height > 4, view.renderedFormula == formula else { return }
+        let key = SnapshotKey(formula: formula, dark: dark, fontSize: fontSize, widthBucket: Int((view.bounds.width / 24).rounded()))
+        guard snapshots[key] == nil else { return }
+        let config = WKSnapshotConfiguration()
+        config.rect = view.bounds
+        view.takeSnapshot(with: config) { [weak self] image, _ in
+            guard let self, let image else { return }
+            if self.snapshots.count >= 128, let first = self.snapshots.keys.first {
+                self.snapshots.removeValue(forKey: first)
+            }
+            self.snapshots[key] = image
         }
     }
 }

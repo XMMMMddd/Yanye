@@ -181,6 +181,8 @@ final class WritingPicker: NSWindowController, NSSearchFieldDelegate, NSTableVie
         super.init(window: window)
         window.title = title
         window.isReleasedWhenClosed = false
+        window.titlebarAppearsTransparent = true
+        window.isMovableByWindowBackground = true
         input.placeholderString = placeholder
         input.delegate = self
         input.sendsSearchStringImmediately = true
@@ -188,6 +190,7 @@ final class WritingPicker: NSWindowController, NSSearchFieldDelegate, NSTableVie
         table.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("choice")))
         table.headerView = nil
         table.rowHeight = 29
+        table.backgroundColor = .clear
         table.delegate = self
         table.dataSource = self
         table.target = self
@@ -197,12 +200,29 @@ final class WritingPicker: NSWindowController, NSSearchFieldDelegate, NSTableVie
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.borderType = .noBorder
+        scroll.drawsBackground = false
         let stack = NSStackView(views: [input, scroll])
         stack.orientation = .vertical
         stack.alignment = .width
         stack.spacing = 9
         stack.edgeInsets = NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12)
-        window.contentView = stack
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency {
+            window.contentView = stack
+        } else {
+            let effect = NSVisualEffectView()
+            effect.material = .popover
+            effect.blendingMode = .behindWindow
+            effect.state = .active
+            stack.translatesAutoresizingMaskIntoConstraints = false
+            effect.addSubview(stack)
+            NSLayoutConstraint.activate([
+                stack.leadingAnchor.constraint(equalTo: effect.leadingAnchor),
+                stack.trailingAnchor.constraint(equalTo: effect.trailingAnchor),
+                stack.topAnchor.constraint(equalTo: effect.topAnchor),
+                stack.bottomAnchor.constraint(equalTo: effect.bottomAnchor)
+            ])
+            window.contentView = effect
+        }
         window.setContentSize(NSSize(width: 540, height: 320))
         window.initialFirstResponder = input
         if let parent {

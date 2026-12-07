@@ -61,6 +61,13 @@ struct PDFSyncText {
         private let next: PageText?
         private let character: Int
         private let clicked: Token?
+        private static let makeTitle = try! NSRegularExpression(pattern: #"\\\\|\\(maketitle)(?![A-Za-z@])"#)
+        private static let titleFields = try! NSRegularExpression(
+            pattern: #"\\\\|\\(title|author|date)(?:\s*\[[^\]\r\n]*\])?\s*\{"#
+        )
+        private static let landscapeEnvironment = try! NSRegularExpression(
+            pattern: #"\\\\|\\(begin|end)\s*\{landscape\}"#
+        )
 
         init?(page: PageText, character: Int, previous: PageText? = nil, next: PageText? = nil) {
             guard let nearby = page.around(character) else { return nil }
@@ -101,15 +108,69 @@ struct PDFSyncText {
 
         func match(near line: NSRange, math: TeXMathMap, macros: [String: String]) -> SourceMatch? {
             let text = math.code
+            let code = text as String
+            if Self.makeTitle.matches(in: code, range: line).contains(where: { $0.range(at: 1).location != NSNotFound }) {
+                // SyncTeX points to \maketitle, which typesets arguments declared earlier in the file.
+                let declarations = NSRange(location: 0, length: line.location)
+                var fields: [String: NSRange] = [:]
+                for match in Self.titleFields.matches(in: code, range: declarations) {
+                    let command = match.range(at: 1)
+                    guard command.location != NSNotFound else { continue }
+                    let opening = NSMaxRange(match.range) - 1
+                    let end = PDFSyncText.argumentEnd(in: text, from: opening, limit: line.location)
+                    guard end > opening + 1 else { continue }
+                    fields[text.substring(with: command)] = NSRange(location: opening + 1, length: end - opening - 2)
+                }
+                let tokens = ["title", "author", "date"].compactMap { fields[$0] }.flatMap {
+                    PDFSyncText.sourceWords(in: text, range: $0, math: math, macros: macros)
+                }
+                if let match = bestMatch(in: tokens, near: declarations, candidates: declarations, text: text) {
+                    return match
+                }
+            }
+            if let landscape = Self.landscapeBody(at: line, in: text) {
+                // The rotated output box can make SyncTeX report the environment's closing line for the whole page.
+                let tokens = PDFSyncText.sourceWords(in: text, range: landscape, math: math, macros: macros)
+                return bestMatch(in: tokens, near: line, candidates: landscape, text: text, requiresLiteral: true)
+            }
             let lines = Self.nearbyLines(line, in: text)
             let context = Self.nearbyLines(lines, in: text, count: 4)
             let tokens = PDFSyncText.sourceWords(in: text, range: context, math: math, macros: macros)
+            return bestMatch(in: tokens, near: line, candidates: lines, text: text)
+        }
+
+        static func closesLandscape(_ line: String) -> Bool {
+            guard line.contains("landscape") else { return false }
+            let code = TeXStructure.code(in: line) as NSString
+            return landscapeEnd(at: NSRange(location: 0, length: code.length), in: code) != nil
+        }
+
+        private static func landscapeEnd(at line: NSRange, in text: NSString) -> NSTextCheckingResult? {
+            guard text.substring(with: line).contains("landscape") else { return nil }
+            return landscapeEnvironment.matches(in: text as String, range: line).first {
+                $0.range(at: 1).location != NSNotFound && text.substring(with: $0.range(at: 1)) == "end"
+            }
+        }
+
+        private static func landscapeBody(at line: NSRange, in text: NSString) -> NSRange? {
+            guard let end = landscapeEnd(at: line, in: text) else { return nil }
+            let before = NSRange(location: 0, length: end.range.location)
+            guard let begin = landscapeEnvironment.matches(in: text as String, range: before).last(where: {
+                $0.range(at: 1).location != NSNotFound
+            }), text.substring(with: begin.range(at: 1)) == "begin" else { return nil }
+            let start = NSMaxRange(begin.range)
+            return NSRange(location: start, length: end.range.location - start)
+        }
+
+        private func bestMatch(in tokens: [Token], near line: NSRange, candidates: NSRange, text: NSString,
+                               requiresLiteral: Bool = false) -> SourceMatch? {
             var ranked: [(token: Token, score: Int)] = []
             for index in tokens.indices {
                 let token = tokens[index]
-                guard !token.display, NSIntersectionRange(token.range, lines).length > 0,
+                guard !token.display, NSIntersectionRange(token.range, candidates).length > 0,
                       token.value == nil || token.value == clicked?.value else { continue }
                 let formulaWord = token.body.flatMap { word(in: $0, text: text) }
+                if requiresLiteral, token.value == nil, formulaWord == nil { continue }
                 let literal = formulaWord?.value.flatMap { $0.contains(where: \.isNumber) ? $0 : nil }
                 let query = PDFSyncText(words: tokens, focus: index, literal: literal)
                 guard let evidence = query.matches(on: page, previous: previous, next: next, containing: character)

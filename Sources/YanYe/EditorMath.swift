@@ -7,7 +7,12 @@ final class EditorMath {
     let preview: MathPreview
     let inline: InlineMath
     private let projection: InlineFormulaProjection
-    private var cached: (source: String, map: TeXMathMap)?
+    private var cached: (generation: UInt64, source: String?, map: TeXMathMap)?
+    private var deferredRefreshTask: Task<Void, Never>?
+    private var backgroundMapTask: Task<Void, Never>?
+    private var backgroundMapGeneration: UInt64?
+    private var isReloading = false
+    var onBackgroundMapReady: (() -> Void)?
 
     init(editor: ManuscriptTextView, model: Workspace) {
         self.editor = editor
@@ -19,8 +24,31 @@ final class EditorMath {
     }
 
     private var isTeXBuffer: Bool {
-        guard let suffix = model?.active?.pathExtension.lowercased() else { return true }
-        return ["tex", "sty", "cls"].contains(suffix)
+        model?.active.map(Self.supportsPreview) ?? true
+    }
+
+    nonisolated static func supportsPreview(for file: URL) -> Bool {
+        ["tex", "sty", "cls"].contains(file.pathExtension.lowercased())
+    }
+
+    func beginReload(preservingBlockViews: Bool) {
+        isReloading = true
+        deferredRefreshTask?.cancel()
+        deferredRefreshTask = nil
+        backgroundMapTask?.cancel()
+        backgroundMapTask = nil
+        backgroundMapGeneration = nil
+        hidePreview()
+        if !preservingBlockViews { inline.clear() }
+    }
+
+    func installReloadedMap(_ map: TeXMathMap, in editor: ManuscriptTextView) {
+        cached = (editor.textGeneration, nil, map)
+    }
+
+    func finishReload() {
+        isReloading = false
+        refreshPreview()
     }
 
     private struct RecentExpansion {
@@ -164,14 +192,36 @@ final class EditorMath {
         return true
     }
 
+    func scheduleRefreshPreview() {
+        guard let editor else { return }
+        deferredRefreshTask?.cancel()
+        deferredRefreshTask = nil
+        if (editor.textStorage?.length ?? 0) <= 40_000 {
+            refreshPreview()
+            return
+        }
+        deferredRefreshTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(180))
+            guard !Task.isCancelled, let self else { return }
+            self.deferredRefreshTask = nil
+            self.refreshPreview()
+        }
+    }
+
     func refreshPreview() {
+        guard !isReloading else { return }
+        deferredRefreshTask?.cancel()
+        deferredRefreshTask = nil
         guard let editor, let window = editor.window, !editor.hasMarkedText(),
               isTeXBuffer else {
             preview.hide()
             return
         }
+        guard let context = currentMapIfReady(for: editor) else {
+            scheduleBackgroundMap(for: editor)
+            return
+        }
         let selection = editor.selectedRange()
-        let context = map(for: editor.string)
         let definitions = model?.previewMacroDefinitions() ?? [:]
         let macros = context.regions.isEmpty ? [:] : definitions.mapValues(\.replacement)
         projection.update(context, definitions: definitions)
@@ -181,7 +231,7 @@ final class EditorMath {
             return
         }
         if let region = context.region(at: selection.location, includingOpener: true), region.closing != nil,
-           InlineMath.standaloneRange(region, in: editor.string as NSString) == nil,
+           InlineMath.standaloneRange(region, in: context.code) == nil,
            NSMaxRange(selection) <= NSMaxRange(region.body) {
             let formula = region.expression(in: context.code).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !formula.isEmpty, formula.utf16.count <= 12_000 else {
@@ -205,13 +255,21 @@ final class EditorMath {
 
     func syncContext(for source: String) -> TeXMathMap? {
         guard isTeXBuffer else { return nil }
+        if let editor, (editor.textStorage?.length ?? 0) > 40_000 {
+            if let cached, cached.generation == editor.textGeneration { return cached.map }
+            scheduleBackgroundMap(for: editor)
+            return nil
+        }
         return map(for: source)
     }
 
     func attachPreviews() {
         inline.attach { [weak self] in
-            guard let self, let editor = self.editor, self.isTeXBuffer else { return }
-            let context = self.map(for: editor.string)
+            guard let self, !self.isReloading, let editor = self.editor, self.isTeXBuffer else { return }
+            guard let context = self.currentMapIfReady(for: editor) else {
+                self.scheduleBackgroundMap(for: editor)
+                return
+            }
             let definitions = self.model?.previewMacroDefinitions() ?? [:]
             let macros = context.regions.isEmpty ? [:] : definitions.mapValues(\.replacement)
             self.projection.update(context, definitions: definitions)
@@ -221,15 +279,61 @@ final class EditorMath {
     }
 
     func detachPreviews() {
+        deferredRefreshTask?.cancel()
+        deferredRefreshTask = nil
+        backgroundMapTask?.cancel()
+        backgroundMapTask = nil
+        backgroundMapGeneration = nil
         hidePreview()
         inline.detach()
         if let editor { editor.folding.setInlineFormulas([], in: editor) }
     }
 
-    private func map(for source: String) -> TeXMathMap {
-        if let cached, cached.source == source { return cached.map }
+    private func currentMapIfReady(for editor: ManuscriptTextView) -> TeXMathMap? {
+        let generation = editor.textGeneration
+        if let cached, cached.generation == generation { return cached.map }
+        guard (editor.textStorage?.length ?? 0) <= 40_000 else { return nil }
+        return currentMap(for: editor)
+    }
+
+    private func scheduleBackgroundMap(for editor: ManuscriptTextView) {
+        let generation = editor.textGeneration
+        if cached?.generation == generation { return }
+        if backgroundMapTask != nil, backgroundMapGeneration == generation { return }
+        backgroundMapTask?.cancel()
+        backgroundMapGeneration = generation
+        let source = editor.string
+        backgroundMapTask = Task { [weak self, weak editor] in
+            let parsed = await Task.detached(priority: .utility) {
+                TeXMathMap(source)
+            }.value
+            guard !Task.isCancelled, let self, let editor,
+                  editor.textGeneration == generation else { return }
+            self.backgroundMapTask = nil
+            self.backgroundMapGeneration = nil
+            self.cached = (generation, source, parsed)
+            self.onBackgroundMapReady?()
+            self.refreshPreview()
+        }
+    }
+
+    private func currentMap(for editor: ManuscriptTextView) -> TeXMathMap {
+        let generation = editor.textGeneration
+        if let cached, cached.generation == generation { return cached.map }
+        let source = editor.string
         let map = TeXMathMap(source)
-        cached = (source, map)
+        cached = (generation, source, map)
+        return map
+    }
+
+    private func map(for source: String) -> TeXMathMap {
+        let generation = editor?.textGeneration ?? 0
+        if let cached {
+            if editor != nil, cached.generation == generation { return cached.map }
+            if editor == nil, cached.source == source { return cached.map }
+        }
+        let map = TeXMathMap(source)
+        cached = (generation, source, map)
         return map
     }
 }

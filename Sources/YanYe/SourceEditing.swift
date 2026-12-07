@@ -23,27 +23,83 @@ final class SourceFolding: NSObject, @preconcurrency NSLayoutManagerDelegate {
     }
 
     private var hidden: [NSRange] = []
+    private(set) var foldRevision = 0
     private(set) var formulas: [FormulaLayout] = []
+    private var hiddenFormulaRanges: [NSRange] = []
     private(set) var inlineFormulas: [InlineLayout] = []
+    private let inlineLayers = InlineFormulaLayers()
+
+    private func changedSpans<T: Equatable>(from previous: [T], to next: [T], range: (T) -> NSRange) -> [NSRange] {
+        guard previous != next else { return [] }
+        var changed: [NSRange] = []
+        var i = 0
+        var j = 0
+        while i < previous.count && j < next.count {
+            if previous[i] == next[j] {
+                i += 1
+                j += 1
+                continue
+            }
+            let lhs = range(previous[i])
+            let rhs = range(next[j])
+            if lhs.location < rhs.location {
+                changed.append(lhs)
+                i += 1
+            } else if rhs.location < lhs.location {
+                changed.append(rhs)
+                j += 1
+            } else {
+                changed.append(NSUnionRange(lhs, rhs))
+                i += 1
+                j += 1
+            }
+        }
+        while i < previous.count {
+            changed.append(range(previous[i]))
+            i += 1
+        }
+        while j < next.count {
+            changed.append(range(next[j]))
+            j += 1
+        }
+        guard let first = changed.first else { return [] }
+        var merged: [NSRange] = [first]
+        for span in changed.dropFirst() {
+            let last = merged[merged.count - 1]
+            if span.location <= NSMaxRange(last) + 4096 {
+                merged[merged.count - 1] = NSUnionRange(last, span)
+            } else {
+                merged.append(span)
+            }
+        }
+        return merged
+    }
+
+    private func refreshHiddenFormulaRanges() {
+        hiddenFormulaRanges = formulas.compactMap { formula in
+            guard !formula.showsSource else { return nil }
+            let length = formula.anchor - formula.range.location
+            return length > 0 ? NSRange(location: formula.range.location, length: length) : nil
+        }
+    }
 
     func setInlineFormulas(_ value: [InlineLayout], in editor: NSTextView) {
-        let leading = zip(inlineFormulas, value).prefix(while: { $0 == $1 }).count
-        guard leading < max(inlineFormulas.count, value.count) else { return }
-        let previous = inlineFormulas.dropFirst(leading)
-        let next = value.dropFirst(leading)
-        let trailing = zip(previous.reversed(), next.reversed()).prefix(while: { $0 == $1 }).count
-        let changed = Array(previous.dropLast(trailing)) + next.dropLast(trailing)
+        let spans = changedSpans(from: inlineFormulas, to: value, range: \.range)
+        guard !spans.isEmpty else { return }
         inlineFormulas = value
-        if let first = changed.map(\.range.location).min(), let last = changed.map({ NSMaxRange($0.range) }).max() {
-            let range = NSRange(location: first, length: last - first)
-            invalidate(in: editor, range: range)
+        for span in spans {
+            invalidate(in: editor, range: span)
         }
     }
 
     func setFormulas(_ value: [FormulaLayout], in editor: NSTextView) {
-        guard formulas != value else { return }
+        let spans = changedSpans(from: formulas, to: value, range: \.range)
+        guard !spans.isEmpty else { return }
         formulas = value
-        invalidate(in: editor)
+        refreshHiddenFormulaRanges()
+        for span in spans {
+            invalidate(in: editor, range: span)
+        }
     }
 
     func isFolded(at offset: Int) -> Bool {
@@ -65,6 +121,7 @@ final class SourceFolding: NSObject, @preconcurrency NSLayoutManagerDelegate {
                 }
                 return shifted
             }
+            refreshHiddenFormulaRanges()
         }
         var revealed: NSRange?
         inlineFormulas = inlineFormulas.compactMap { formula in
@@ -79,6 +136,9 @@ final class SourceFolding: NSObject, @preconcurrency NSLayoutManagerDelegate {
             return shifted
         }
         if let revealed { invalidate(in: editor, range: revealed) }
+        if !inlineFormulas.isEmpty {
+            inlineLayers.markDirty()
+        }
         guard !hidden.isEmpty else { return }
         hidden = hidden.compactMap { fold in
             if NSMaxRange(range) < fold.location {
@@ -86,12 +146,17 @@ final class SourceFolding: NSObject, @preconcurrency NSLayoutManagerDelegate {
             }
             return range.location > NSMaxRange(fold) ? fold : nil
         }
+        foldRevision &+= 1
         invalidate(in: editor)
     }
 
     func clear(in editor: NSTextView) {
-        guard !hidden.isEmpty || !inlineFormulas.isEmpty else { return }
+        inlineLayers.clear()
+        guard !hidden.isEmpty || !formulas.isEmpty || !inlineFormulas.isEmpty else { return }
+        if !hidden.isEmpty { foldRevision &+= 1 }
         hidden = []
+        formulas = []
+        hiddenFormulaRanges = []
         inlineFormulas = []
         invalidate(in: editor)
     }
@@ -110,6 +175,7 @@ final class SourceFolding: NSObject, @preconcurrency NSLayoutManagerDelegate {
         let begin = NSMaxRange(header)
         guard end > begin, !hidden.contains(where: { $0.location == begin }) else { return }
         hidden.append(NSRange(location: begin, length: end - begin))
+        foldRevision &+= 1
         editor.setSelectedRange(NSRange(location: heading.offset, length: 0))
         invalidate(in: editor)
         editor.scrollRangeToVisible(editor.selectedRange())
@@ -122,13 +188,19 @@ final class SourceFolding: NSObject, @preconcurrency NSLayoutManagerDelegate {
         let location = heading.map { NSMaxRange(source.lineRange(for: NSRange(location: $0.offset, length: 0))) }
         let count = hidden.count
         hidden.removeAll { $0.location == location || NSLocationInRange(caret, $0) }
-        if hidden.count != count { invalidate(in: editor) }
+        if hidden.count != count {
+            foldRevision &+= 1
+            invalidate(in: editor)
+        }
     }
 
     func reveal(at location: Int, in editor: NSTextView) {
         let count = hidden.count
         hidden.removeAll { NSLocationInRange(location, $0) }
-        if hidden.count != count { invalidate(in: editor) }
+        if hidden.count != count {
+            foldRevision &+= 1
+            invalidate(in: editor)
+        }
     }
 
     func drawIndicators(in editor: NSTextView, dirty: NSRect) {
@@ -143,6 +215,7 @@ final class SourceFolding: NSObject, @preconcurrency NSLayoutManagerDelegate {
         guard point.x < editor.textContainerInset.width,
               let index = hidden.firstIndex(where: { indicator(for: $0, in: editor)?.contains(point) == true }) else { return false }
         hidden.remove(at: index)
+        foldRevision &+= 1
         invalidate(in: editor)
         return true
     }
@@ -160,6 +233,7 @@ final class SourceFolding: NSObject, @preconcurrency NSLayoutManagerDelegate {
         let document = NSRange(location: 0, length: editor.textStorage?.length ?? 0)
         let range = range.map { NSIntersectionRange($0, document) } ?? document
         guard range.length > 0 else { return }
+        inlineLayers.markDirty()
         editor.layoutManager?.invalidateGlyphs(forCharacterRange: range, changeInLength: 0, actualCharacterRange: nil)
         // Folding changes line fragments as well as glyphs. Refresh hit testing and insertion points together.
         editor.layoutManager?.invalidateLayout(forCharacterRange: range, actualCharacterRange: nil)
@@ -212,24 +286,15 @@ final class SourceFolding: NSObject, @preconcurrency NSLayoutManagerDelegate {
                       width: formula.size.width, height: formula.size.height)
     }
 
-    func drawInlineFormulas(in editor: NSTextView, dirty: NSRect) {
-        guard !inlineFormulas.isEmpty, let manager = editor.layoutManager, let container = editor.textContainer,
-              let context = NSGraphicsContext.current?.cgContext else { return }
-        let origin = editor.textContainerOrigin
-        let bounds = NSRect(x: 0, y: dirty.minY - origin.y, width: container.size.width, height: dirty.height)
-        let glyphs = manager.glyphRange(forBoundingRectWithoutAdditionalLayout: bounds, in: container)
-        for formula in inlineFormulas(in: glyphs, manager: manager) {
-            let rect = inlineRect(formula, in: editor, manager: manager)
-            guard rect.intersects(dirty) else { continue }
-            context.saveGState()
-            context.translateBy(x: rect.minX, y: rect.maxY)
-            context.scaleBy(x: 1, y: -1)
-            let destination = NSRect(origin: .zero, size: rect.size)
-            context.clip(to: destination, mask: formula.image)
-            context.setFillColor(PaperPalette.ink.cgColor)
-            context.fill(destination)
-            context.restoreGState()
-        }
+    func syncInlineFormulaLayers(in editor: NSTextView, force: Bool = false) {
+        guard let manager = editor.layoutManager else { return }
+        inlineLayers.sync(
+            in: editor,
+            formulas: inlineFormulas,
+            inlineRect: { inlineRect($0, in: editor, manager: manager) },
+            formulasInGlyphs: { inlineFormulas(in: $0, manager: $1) },
+            force: force
+        )
     }
 
     func inlineEditingPosition(at point: NSPoint, in editor: NSTextView) -> Int? {
@@ -245,18 +310,23 @@ final class SourceFolding: NSObject, @preconcurrency NSLayoutManagerDelegate {
     func layoutManager(_ manager: NSLayoutManager, shouldGenerateGlyphs glyphs: UnsafePointer<CGGlyph>,
                        properties: UnsafePointer<NSLayoutManager.GlyphProperty>, characterIndexes: UnsafePointer<Int>,
                        font: NSFont, forGlyphRange range: NSRange) -> Int {
-        let invisible = hidden + formulas.filter { !$0.showsSource }.compactMap { formula -> NSRange? in
-            let length = formula.anchor - formula.range.location
-            return length > 0 ? NSRange(location: formula.range.location, length: length) : nil
-        }
-        guard !invisible.isEmpty || !inlineFormulas.isEmpty else { return 0 }
+        guard range.length > 0, !hidden.isEmpty || !hiddenFormulaRanges.isEmpty || !inlineFormulas.isEmpty else { return 0 }
+        let chunkStart = characterIndexes[0]
+        let chunkEnd = characterIndexes[range.length - 1]
+        let activeHidden = hidden.filter { $0.location <= chunkEnd && NSMaxRange($0) > chunkStart }
+        let activeFormulas = hiddenFormulaRanges.filter { $0.location <= chunkEnd && NSMaxRange($0) > chunkStart }
+        let inlineStart = inlineIndex(atOrAfter: chunkStart)
+        let hasInline = inlineStart < inlineFormulas.count && inlineFormulas[inlineStart].range.location <= chunkEnd
+        guard !activeHidden.isEmpty || !activeFormulas.isEmpty || hasInline else { return 0 }
+
         var changed = Array(UnsafeBufferPointer(start: properties, count: range.length))
         var modified = false
         for index in changed.indices {
             let offset = characterIndexes[index]
-            if invisible.contains(where: { NSLocationInRange(offset, $0) }) {
+            if activeHidden.contains(where: { NSLocationInRange(offset, $0) })
+                || activeFormulas.contains(where: { NSLocationInRange(offset, $0) }) {
                 changed[index] = .null
-            } else if let formula = inlineFormula(at: offset) {
+            } else if hasInline, let formula = inlineFormula(at: offset) {
                 changed[index] = offset == formula.range.location ? .controlCharacter : .null
             } else {
                 continue

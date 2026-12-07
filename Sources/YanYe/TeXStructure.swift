@@ -16,9 +16,33 @@ enum TeXStructure {
         pattern: #"\\\\|\\[{}]|\\(begin|end)\s*\{([^{}\r\n]+)\}|[{}]"#
     )
 
+    private static let documentClass = try! NSRegularExpression(
+        pattern: #"\\documentclass(?:\s*\[[^\]\r\n]*\])?\s*\{"#
+    )
+    private static let includeCommands = try! NSRegularExpression(
+        pattern: #"\\(input|include|subfile)\s*\{([^{}\r\n]+)\}"#
+    )
+
     static func hasComment(_ line: String) -> Bool {
         comments.matches(in: line, range: NSRange(location: 0, length: (line as NSString).length))
             .contains { $0.range(at: 1).location != NSNotFound }
+    }
+
+    static func hasDocumentClass(in text: String) -> Bool {
+        // \documentclass must appear in the preamble; capping large files avoids scanning huge tables.
+        let sample = text.utf8.count > 131_072 ? String(text.prefix(65_536)) : text
+        let input = code(in: sample)
+        return documentClass.firstMatch(in: input, range: NSRange(location: 0, length: (input as NSString).length)) != nil
+    }
+
+    static func includedTeXTargets(in text: String) -> [String] {
+        let input = code(in: text)
+        let source = input as NSString
+        return includeCommands.matches(in: input, range: NSRange(location: 0, length: source.length)).compactMap { match in
+            guard match.range(at: 2).location != NSNotFound else { return nil }
+            let target = source.substring(with: match.range(at: 2)).trimmingCharacters(in: .whitespacesAndNewlines)
+            return target.isEmpty ? nil : target
+        }
     }
 
     static func code(in text: String) -> String {
@@ -63,14 +87,18 @@ enum TeXStructure {
         var environments: [(name: String, range: NSRange)] = []
         var issues: [Diagnostic] = []
         for match in structure.matches(in: input, range: range) {
-            let token = source.substring(with: match.range)
-            if token == "{" { braces.append(match.range.location) }
-            if token == "}", braces.popLast() == nil {
-                issues.append(Diagnostic(offset: match.range.location, length: 1, message: "这个右花括号缺少配对的 {"))
+            if match.range.length == 1 {
+                let char = source.character(at: match.range.location)
+                if char == 123 {
+                    braces.append(match.range.location)
+                } else if char == 125, braces.popLast() == nil {
+                    issues.append(Diagnostic(offset: match.range.location, length: 1, message: "这个右花括号缺少配对的 {"))
+                }
+                continue
             }
             guard match.range(at: 1).location != NSNotFound else { continue }
             let name = source.substring(with: match.range(at: 2))
-            if token.hasPrefix("\\begin") {
+            if source.character(at: match.range(at: 1).location) == 98 {
                 environments.append((name, match.range))
             } else if let expected = environments.last {
                 if expected.name == name {

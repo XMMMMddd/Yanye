@@ -18,4 +18,4 @@ done
 xcrun swiftc -swift-version 5 -target "$(uname -m)-apple-macos14.0" -parse-as-library \
     "${sources[@]}" "$test_build/WindowCode.swift" Tests/CaretAnimation.swift \
     -o "$test_app/Contents/MacOS/YanYe"
-"$test_app/Contents/MacOS/YanYe"
+"$test_app/Contents/MacOS/YanYe" "$@"

@@ -3,7 +3,7 @@ import PDFKit
 
 @main
 struct PDFForwardSyncTests {
-    @MainActor static func main() {
+    @MainActor static func main() async throws {
         _ = NSApplication.shared
         wrappedFormula()
         crossPageWord()
@@ -13,8 +13,130 @@ struct PDFForwardSyncTests {
         optionScrollZoomsAtPointer()
         outlineHeadingUsesPrintedTitle()
         reverseRepeatedWords()
+        reverseTitleUsesDeclarations()
         reverseInlineMath()
+        try await externalBuildReplacesPreviewAndSyncTogether()
         print("PDF preview tests passed")
+    }
+
+    @MainActor private static func externalBuildReplacesPreviewAndSyncTogether() async throws {
+        guard let engine = Typesetter.executable("pdflatex"), Typesetter.executable("synctex") != nil else {
+            print("Skipping external build test: pdflatex and synctex are required")
+            return
+        }
+        let fm = FileManager.default
+        let folder = fm.temporaryDirectory.appendingPathComponent("YanYe-PDFTest-\(UUID())").resolvingSymlinksInPath()
+        let staging = folder.appendingPathComponent("staging", isDirectory: true)
+        try fm.createDirectory(at: staging, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: folder) }
+        let source = folder.appendingPathComponent("main.tex")
+        let pdf = folder.appendingPathComponent("main.pdf")
+        let map = folder.appendingPathComponent("main.synctex.gz")
+
+        func compile(_ text: String, to output: URL) async throws {
+            try text.write(to: source, atomically: true, encoding: .utf8)
+            try await Task.detached {
+                let process = Process()
+                process.executableURL = engine
+                process.currentDirectoryURL = folder
+                process.arguments = ["-synctex=1", "-interaction=batchmode", "-halt-on-error",
+                                     "-output-directory=\(output.path)", "./main.tex"]
+                process.standardOutput = FileHandle.nullDevice
+                process.standardError = FileHandle.nullDevice
+                try process.run()
+                process.waitUntilExit()
+                precondition(process.terminationStatus == 0, "External TeX build failed")
+            }.value
+        }
+
+        func waitFor(_ description: String, _ condition: @MainActor () -> Bool) async throws {
+            for _ in 0..<120 {
+                if condition() { return }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            preconditionFailure("Timed out waiting for \(description)")
+        }
+
+        let preamble = "\\documentclass{article}\n\\begin{document}\n"
+        let first = preamble + "Original text.\n\\end{document}\n"
+        let second = preamble + "% Move the destination.\n\nReplacement text.\n\\end{document}\n"
+        try await compile(first, to: folder)
+        let model = try Workspace(file: source)
+        defer { model.cleanup() }
+        try await waitFor("initial synchronized preview") { model.syncDocument != nil }
+        let initial = model.documentPreview!
+        let initialSync = initial.syncDocument!
+        precondition(initialSync.pdf != pdf, "SyncTeX must use the displayed PDF snapshot")
+        let firstLocation = Typesetter.forward(initialSync, file: source, line: 3)!
+
+        try await compile(second, to: staging)
+        let nextPDF = try Data(contentsOf: staging.appendingPathComponent("main.pdf"))
+        try nextPDF.write(to: pdf, options: .atomic)
+        try await waitFor("replacement PDF") { model.pdfData == nextPDF }
+        precondition(model.syncDocument == nil, "Replacement PDF must not use the previous sidecar")
+        precondition(Typesetter.reverse(initialSync, location: firstLocation)?.line == 3,
+                     "Replacing disk outputs must not invalidate a retained snapshot")
+
+        try fm.removeItem(at: map)
+        try fm.copyItem(at: staging.appendingPathComponent("main.synctex.gz"), to: map)
+        try await waitFor("late sidecar and refreshed source") { model.syncDocument != nil && model.text == second }
+        let location = Typesetter.forward(model.syncDocument!, file: source, line: 5)!
+        model.syncToSource(location)
+        try await waitFor("reverse jump to replacement source") { model.cursor.line == 5 }
+
+        model.edit(second + "% Unsaved edits\n")
+        try await compile(first, to: folder)
+        try await waitFor("second external rebuild") { model.syncDocument != nil && model.pdfData != nextPDF }
+        model.syncToSource(Typesetter.forward(model.syncDocument!, file: source, line: 3)!)
+        try await waitFor("warning for uncompiled edits") { model.statusMessage?.contains("未排版") == true }
+        precondition(model.text == second + "% Unsaved edits\n", "External builds must preserve unsaved edits")
+
+        let landscape = #"""
+        \documentclass{article}
+        \usepackage{pdflscape}
+        \begin{document}
+        Portrait text on a separate page.
+        \begin{landscape}
+        \begin{table}[htbp]
+        \centering
+        \caption{Rotated estimates for the examples}
+        \begin{tabular}{lll}
+        Exposure & Outcome & Decision \\
+        Alpha & Alpine birth & Not rejected \\
+        Beta & Bright daylight & Unavailable \\
+        Gamma & Gentle breeze & Not rejected \\
+        Delta & Cool evening & Rejected \\
+        Epsilon & Quiet river & Unavailable \\
+        Zeta & Open ocean & Rejected \\
+        Eta & Morning frost & Unavailable \\
+        Theta & Rolling hills & Not rejected \\
+        Iota & Fallen leaves & Rejected \\
+        Kappa & Silver moon & Unavailable \\
+        \end{tabular}
+        \end{table}
+        \end{landscape}
+        \end{document}
+        """#
+        try await compile(landscape, to: folder)
+        let rotated = try Workspace(file: source)
+        defer { rotated.cleanup() }
+        try await waitFor("landscape preview") { rotated.syncDocument != nil }
+        let paper = PaperView(frame: CGRect(x: 0, y: 0, width: 800, height: 500))
+        paper.workspace = rotated
+        paper.load(rotated.pdfData)
+        paper.loadedPreviewRevision = rotated.pdfRevision
+        let page = paper.document!.page(at: 1)!
+        precondition(page.rotation == 90)
+        let rendered = page.string! as NSString
+        let caption = rendered.range(of: "Rotated estimates")
+        let firstUnavailable = rendered.range(of: "Unavailable")
+        let lastUnavailable = rendered.range(of: "Unavailable", options: .backwards)
+        for (range, line, word) in [(caption, 8, "Rotated"), (firstUnavailable, 12, "Unavailable"), (lastUnavailable, 20, "Unavailable")] {
+            let glyph = page.selection(for: NSRange(location: range.location + 1, length: 1))!.bounds(for: page)
+            paper.syncToSource(at: CGPoint(x: glyph.midX, y: glyph.midY), on: page)
+            try await waitFor("landscape reverse jump to line \(line)") { rotated.cursor.line == line }
+            precondition(rotated.revealIndicator.map { (landscape as NSString).substring(with: $0) } == word)
+        }
     }
 
     @MainActor private static func wrappedFormula() {
@@ -226,6 +348,30 @@ struct PDFForwardSyncTests {
         let query = PDFSyncText(source: source, caret: title.location, math: TeXMathMap(source), macros: [:], title: title)
         precondition(paper.locate([hint(page, "Extended heading spanning source lines")], text: query))
         verify(page.annotations, contain: ["Extended heading spanning source lines"], on: page)
+    }
+
+    @MainActor private static func reverseTitleUsesDeclarations() {
+        let source = #"""
+        \documentclass{article}
+        \title[Running title]{A \textbf{Reliable} Estimate}
+        \author{Ada Analytical}
+        \date{}
+        """# + String(repeating: "\n% Preamble settings", count: 18) + "\n" + #"""
+        \begin{document}
+        \maketitle
+        A reliable estimate depends on the sampling method.
+        \end{document}
+        """#
+        let original = source as NSString
+        let rendered = "A Reliable Estimate\nAda Analytical\nA reliable estimate depends on the sampling method." as NSString
+        let page = PDFSyncText.PageText(rendered as String)
+        let hint = original.range(of: #"\maketitle"#)
+        for word in ["Reliable", "Analytical"] {
+            let clicked = rendered.range(of: word)
+            let query = PDFSyncText.ReverseQuery(page: page, character: clicked.location)!
+            let match = query.match(near: hint, math: TeXMathMap(source), macros: [:])
+            precondition(match?.range == original.range(of: word), "Reverse sync should find \(word) in the title metadata.")
+        }
     }
 
     @MainActor private static func reverseInlineMath() {

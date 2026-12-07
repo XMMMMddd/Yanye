@@ -11,6 +11,8 @@ html.source-formula { background: #f6f5f7; }
 html.source-formula.dark { background: #1e1e2e; }
 .source-formula main { border: 0; border-radius: 0; }
 .compact-preview main { border: 0; padding: 0; }
+html.floating-preview, html.floating-preview.dark { background: transparent; }
+.floating-preview main { border: 0; border-radius: 0; }
 html.formula-atlas { color: white; background: black; }
 .formula-atlas main { display: block; border: 0; padding: 0; }
 .formula-sample { position: absolute; width: max-content; white-space: nowrap; line-height: 1; padding: 1px 2px; }

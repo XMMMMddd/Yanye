@@ -70,10 +70,8 @@ struct BuildProduct {
     let directory: URL
     let pdf: URL
     let source: URL
-    let data: Data
+    let preview: PDFPreviewSnapshot
     fileprivate let cache: TeXBuildCache?
-
-    var syncDocument: SyncTeXDocument { SyncTeXDocument(pdf: pdf, source: source) }
 }
 
 fileprivate struct TeXBuildCache {
@@ -109,17 +107,27 @@ fileprivate struct TeXBuildCache {
     }
 }
 
-struct SyncTeXDocument: Equatable {
+struct SyncTeXDocument: Equatable, Sendable {
     let pdf: URL
     let source: URL
+    var sourceCutoff: Date? = nil
+    var isTemporarySource = false
 
-    fileprivate var sidecars: [URL] {
+    var sidecars: [URL] {
         let stem = pdf.deletingPathExtension()
         return ["synctex.gz", "synctex"].map { stem.appendingPathExtension($0) }
     }
 
     var hasSyncData: Bool {
-        sidecars.contains { FileManager.default.isReadableFile(atPath: $0.path) }
+        sidecars.contains { (PDFDiskRevision.FileStamp($0)?.size ?? 0) > 0 }
+    }
+
+    func sourceText(at file: URL) -> String? {
+        guard let stamp = PDFDiskRevision.FileStamp(file),
+              sourceCutoff.map({ stamp.modified <= $0 }) ?? true,
+              let text = try? String(contentsOf: file, encoding: .utf8),
+              PDFDiskRevision.FileStamp(file) == stamp else { return nil }
+        return text
     }
 }
 
@@ -184,13 +192,17 @@ enum Typesetter {
         do {
             let name = root.deletingPathExtension().lastPathComponent
             let stem = directory.appendingPathComponent(name)
+            let builtPDF = stem.appendingPathExtension("pdf")
+            let builtSync = SyncTeXDocument(pdf: builtPDF, source: root)
             let common = ["-synctex=1", "-interaction=nonstopmode", "-file-line-error", "-halt-on-error"]
             let input = "./\(root.lastPathComponent)"
             let xelatex = ("xelatex", common + ["-no-shell-escape", "-output-directory=\(directory.path)", input])
             let steps: [(String, [String])]
             switch recipe {
             case .latexmk(let engine):
+                let forceSync = fileManager.isReadableFile(atPath: builtPDF.path) && !builtSync.hasSyncData
                 steps = [("latexmk", ["-norc", engine.argument] + common
+                          + (forceSync ? ["-g"] : [])
                           + ["-latexoption=-no-shell-escape", "-outdir=\(directory.path)", input])]
             case .xeLaTeX:
                 steps = [xelatex]
@@ -210,23 +222,31 @@ enum Typesetter {
                     return BuildResult(product: nil, log: "\(name) 排版失败（退出码 \(result.status)）\n\n" + transcript)
                 }
             }
-            let builtPDF = stem.appendingPathExtension("pdf")
             guard fileManager.isReadableFile(atPath: builtPDF.path) else {
                 return BuildResult(product: nil, log: "排版未生成 PDF。\n\n" + transcript)
             }
             let pdf = output.appendingPathComponent(builtPDF.lastPathComponent)
+            let sidecars = builtSync.sidecars.compactMap { file in
+                PDFDiskRevision.FileStamp(file).flatMap { $0.size > 0 ? (file, $0.modified) : nil }
+            }
+            let map = sidecars.max { $0.1 < $1.1 }
             if cache != nil {
                 // Keep a stable PDF and SyncTeX snapshot while the next incremental build updates its files.
                 try fileManager.copyItem(at: builtPDF, to: pdf)
-                let sync = SyncTeXDocument(pdf: builtPDF, source: root)
-                for file in sync.sidecars where fileManager.isReadableFile(atPath: file.path) {
+                if let (file, _) = map {
                     try fileManager.copyItem(at: file, to: output.appendingPathComponent(file.lastPathComponent))
                 }
             }
             guard let data = try? Data(contentsOf: pdf), !data.isEmpty else {
                 return BuildResult(product: nil, log: "排版未生成 PDF。\n\n" + transcript)
             }
-            return BuildResult(product: BuildProduct(directory: output, pdf: pdf, source: root, data: data, cache: cache), log: transcript)
+            let sync = map.map {
+                SyncTeXDocument(pdf: pdf, source: root, sourceCutoff: $0.1,
+                                isTemporarySource: root.deletingLastPathComponent() == output)
+            }
+            let preview = PDFPreviewSnapshot(data: data, syncDocument: sync, ownedDirectory: output)
+            return BuildResult(product: BuildProduct(directory: output, pdf: pdf, source: root, preview: preview, cache: cache),
+                               log: transcript)
         } catch {
             return BuildResult(product: nil, log: error.localizedDescription + "\n\n" + transcript)
         }
@@ -242,7 +262,7 @@ enum Typesetter {
             return
         }
         let outputs = try fileManager.contentsOfDirectory(at: product.directory, includingPropertiesForKeys: nil)
-        let keep = Set(([product.pdf, product.source] + product.syncDocument.sidecars).map {
+        let keep = Set(([product.pdf, product.source] + (product.preview.syncDocument?.sidecars ?? [])).map {
             $0.resolvingSymlinksInPath().path
         })
         for file in outputs where !keep.contains(file.resolvingSymlinksInPath().path) {

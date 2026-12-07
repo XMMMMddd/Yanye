@@ -15,36 +15,18 @@ struct WorkspaceView: View {
 
     fileprivate var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
-            paneHeader {
-                Picker("文稿导航", selection: $model.navigation) {
-                    ForEach(Workspace.Navigation.allCases, id: \.self) { tab in
-                        Text(tab.rawValue).tag(tab)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .controlSize(.small)
-                .accessibilityLabel("文稿导航")
-                .help("切换大纲和文件")
-                if model.navigation == .outline && model.manuscript.outline.rows.contains(where: \.hasChildren) {
-                    Menu {
-                        Button("展开所有章节") { animateOutline { model.setOutlineCollapsed(false) } }
-                        Button("折叠所有章节") { animateOutline { model.setOutlineCollapsed(true) } }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                            .font(.system(size: 13))
-                    }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .accessibilityLabel("大纲操作")
-                    .help("展开或折叠所有章节")
-                }
+            paneHeader(translucent: true) {
+                SidebarHeaderControls(
+                    navigation: $model.navigation,
+                    showsOutlineActions: model.navigation == .outline && model.manuscript.outline.rows.contains(where: \.hasChildren),
+                    onExpandAll: { animateOutline { model.setOutlineCollapsed(false) } },
+                    onCollapseAll: { animateOutline { model.setOutlineCollapsed(true) } }
+                )
             }
 
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 3) {
-                    if model.navigation == .outline {
+            if model.navigation == .outline {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 3) {
                         if model.manuscript.headings.isEmpty {
                             Text("当前文件还没有章节")
                                 .font(.callout)
@@ -56,25 +38,40 @@ struct WorkspaceView: View {
                         ForEach(model.manuscript.outline.visibleRows(collapsed: collapsed)) { row in
                             outlineRow(row, collapsed: collapsed.contains(row.id), current: current)
                         }
-                    } else if model.files.isEmpty {
-                        navigationRow(model.fileName, icon: "doc.text", selected: true) {
-                            model.window?.makeFirstResponder(model.editor)
-                        }
-                    } else {
-                        ForEach(model.files, id: \.self) { url in
-                            navigationRow(model.relativeName(url), icon: url.pathExtension == "bib" ? "books.vertical" : "doc.text", selected: url == model.active) {
-                                if model.openBuffer(url) { model.window?.makeFirstResponder(model.editor) }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.top, 8)
+                    .padding(.bottom, 10)
+                }
+                .yanyeSoftTopScrollEdge()
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 3) {
+                        if model.files.isEmpty && model.projectDirectory == nil {
+                            navigationRow(model.fileName, icon: "doc.text", selected: true) {
+                                model.window?.makeFirstResponder(model.editor)
+                            }
+                            .contextMenu { untitledFileContextMenu }
+                        } else {
+                            let rows = model.projectFileTree?.visibleRows(expanded: model.expandedProjectFolders) ?? []
+                            ForEach(rows) { row in
+                                projectFileRow(row)
                             }
                         }
                     }
+                    .padding(.horizontal, 10)
+                    .padding(.top, 8)
+                    .padding(.bottom, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(.horizontal, 10)
-                .padding(.top, 8)
-                .padding(.bottom, 10)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .contextMenu { emptyFilesContextMenu }
+                .yanyeSoftTopScrollEdge()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(nsColor: PaperPalette.sidebar))
+        .modifier(SidebarGlassBackground())
         .accessibilityLabel("文稿导航")
     }
 
@@ -133,9 +130,44 @@ struct WorkspaceView: View {
         withAnimation(reduceMotion ? nil : .smooth(duration: 0.18), update)
     }
 
-    private func navigationRow(_ title: String, icon: String, selected: Bool, action: @escaping () -> Void) -> some View {
+    @ViewBuilder
+    private func projectFileRow(_ row: ProjectFileTree.Row) -> some View {
+        let url = row.entry.url
+        let title = url.lastPathComponent
+        if row.entry.isDirectory {
+            let expanded = model.expandedProjectFolders.contains(url)
+            navigationRow(title, icon: expanded ? "folder.fill" : "folder", selected: false,
+                          depth: row.depth, expanded: expanded, path: model.relativeName(url)) {
+                model.toggleProjectFolder(url)
+            }
+            .accessibilityValue(expanded ? "已展开" : "已折叠")
+            .contextMenu {
+                Button("新建文件…") { model.promptCreateFile(in: url) }
+                Button("在 Finder 中显示") { model.revealInFinder(url) }
+                Button("刷新文件列表") { model.refreshProjectFiles() }
+            }
+        } else {
+            navigationRow(title, icon: url.pathExtension.lowercased() == "bib" ? "books.vertical" : "doc.text",
+                          selected: url == model.active, depth: row.depth, path: model.relativeName(url)) {
+                if model.openBuffer(url) { model.window?.makeFirstResponder(model.editor) }
+            }
+            .contextMenu { fileContextMenu(for: url) }
+        }
+    }
+
+    private func navigationRow(_ title: String, icon: String, selected: Bool, depth: Int = 0,
+                               expanded: Bool? = nil, path: String? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 8) {
+                if let expanded {
+                    Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 8, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 9)
+                        .accessibilityHidden(true)
+                } else {
+                    Spacer(minLength: 0).frame(width: 9)
+                }
                 Image(systemName: icon)
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(selected ? Color(nsColor: PaperPalette.accent) : .secondary)
@@ -146,7 +178,7 @@ struct WorkspaceView: View {
                     .truncationMode(.middle)
                     .padding(.vertical, 3)
             }
-            .padding(.leading, 9)
+            .padding(.leading, 9 + CGFloat(min(depth, 7)) * 12)
             .padding(.trailing, 7)
             .frame(maxWidth: .infinity, minHeight: 29, alignment: .leading)
             .background(selected ? Color(nsColor: PaperPalette.activeRow) : .clear, in: RoundedRectangle(cornerRadius: 7))
@@ -154,7 +186,74 @@ struct WorkspaceView: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .help(title)
+        .help(path ?? title)
+    }
+
+    @ViewBuilder
+    private func fileContextMenu(for url: URL) -> some View {
+        Button("打开") {
+            if model.openBuffer(url) { model.window?.makeFirstResponder(model.editor) }
+        }
+        Button("在新窗口中打开") {
+            model.openInNewWindow(url)
+        }
+        Button("在 Finder 中显示") {
+            model.revealInFinder(url)
+        }
+        Divider()
+        Button("新建文件…") {
+            model.promptCreateFile(in: url.deletingLastPathComponent())
+        }
+        if url.pathExtension.lowercased() == "tex" {
+            Button("排版此文稿") {
+                model.compileFile(url)
+            }
+        }
+        Divider()
+        Button("复制路径") {
+            model.copyPath(url)
+        }
+        Button("复制相对路径") {
+            model.copyRelativePath(url)
+        }
+        Divider()
+        Button("重命名…") {
+            model.promptRenameFile(url)
+        }
+        Button("移到废纸篓", role: .destructive) {
+            model.promptTrashFile(url)
+        }
+        Divider()
+        Button("刷新文件列表") {
+            model.refreshProjectFiles()
+        }
+    }
+
+    @ViewBuilder
+    private var emptyFilesContextMenu: some View {
+        if model.projectDirectory != nil {
+            Button("新建文件…") {
+                model.promptCreateFile()
+            }
+            Button("在 Finder 中打开文件夹") {
+                model.revealProjectFolderInFinder()
+            }
+            Divider()
+            Button("刷新文件列表") {
+                model.refreshProjectFiles()
+            }
+        } else {
+            Button("保存文稿…") {
+                _ = model.save()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var untitledFileContextMenu: some View {
+        Button("保存文稿…") {
+            _ = model.save()
+        }
     }
 
     fileprivate var source: some View {
@@ -168,6 +267,12 @@ struct WorkspaceView: View {
                     Text(feedback)
                         .foregroundStyle(model.chordHint == nil ? Color.secondary : Color(nsColor: PaperPalette.accent))
                         .lineLimit(1)
+                        .padding(.horizontal, 9)
+                        .frame(height: 24)
+                        .yanyeGlassSurface(
+                            in: Capsule(),
+                            tint: model.chordHint == nil ? nil : Color(nsColor: PaperPalette.accent)
+                        )
                         .help(feedback)
                         .layoutPriority(1)
                 }
@@ -183,8 +288,16 @@ struct WorkspaceView: View {
                         .frame(width: 5, height: 5)
                         .accessibilityLabel("有未保存的修改")
                 }
-                SourceFontMenu()
-                sourceStatus
+                LiquidGlassContainerView(spacing: 8) {
+                    HStack(spacing: 8) {
+                        SourceFontMenu()
+                        Divider().frame(height: 12)
+                        sourceStatus
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(height: 26)
+                    .yanyeGlassSurface(in: Capsule(), interactive: true)
+                }
             }
             SourceEditor(model: model)
         }
@@ -198,35 +311,54 @@ struct WorkspaceView: View {
                     .font(.system(size: 12, weight: .semibold))
                     .fixedSize()
                     .help("双击 PDF 正文跳转到源稿")
+                if model.buildState == .running {
+                    HStack(spacing: 5) {
+                        ProgressView()
+                            .controlSize(.mini)
+                        Text("正在排版…")
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 9)
+                    .frame(height: 24)
+                    .yanyeGlassSurface(in: Capsule())
+                    .fixedSize()
+                }
                 Spacer(minLength: 12)
                 if model.pageCount > 0 {
-                    Button {
-                        model.preview?.goToPreviousPage(nil)
-                    } label: { Image(systemName: "chevron.left") }
-                    .disabled(model.page <= 1)
-                    .help("上一页")
-                    .accessibilityLabel("上一页")
-                    Text("\(model.page) / \(model.pageCount)")
-                        .monospacedDigit()
-                        .fixedSize()
-                        .accessibilityLabel("第 \(model.page) 页，共 \(model.pageCount) 页")
-                    Button {
-                        model.preview?.goToNextPage(nil)
-                    } label: { Image(systemName: "chevron.right") }
-                    .disabled(model.page >= model.pageCount)
-                    .help("下一页")
-                    .accessibilityLabel("下一页")
-                    Divider().frame(height: 13).padding(.horizontal, 2)
-                    Menu {
-                        Button("适合宽度") { model.preview?.fitWidth() }
-                        Button("放大") { model.preview?.changeZoom(increase: true) }
-                        Button("缩小") { model.preview?.changeZoom(increase: false) }
-                    } label: {
-                        Text("\(model.zoom)%").monospacedDigit()
+                    LiquidGlassContainerView(spacing: 8) {
+                        HStack(spacing: 7) {
+                            Button {
+                                model.preview?.goToPreviousPage(nil)
+                            } label: { Image(systemName: "chevron.left") }
+                            .disabled(model.page <= 1)
+                            .help("上一页")
+                            .accessibilityLabel("上一页")
+                            Text("\(model.page) / \(model.pageCount)")
+                                .monospacedDigit()
+                                .fixedSize()
+                                .accessibilityLabel("第 \(model.page) 页，共 \(model.pageCount) 页")
+                            Button {
+                                model.preview?.goToNextPage(nil)
+                            } label: { Image(systemName: "chevron.right") }
+                            .disabled(model.page >= model.pageCount)
+                            .help("下一页")
+                            .accessibilityLabel("下一页")
+                            Divider().frame(height: 12).padding(.horizontal, 1)
+                            Menu {
+                                Button("适合宽度") { model.preview?.fitWidth() }
+                                Button("放大") { model.preview?.changeZoom(increase: true) }
+                                Button("缩小") { model.preview?.changeZoom(increase: false) }
+                            } label: {
+                                Text("\(model.zoom)%").monospacedDigit()
+                            }
+                            .menuStyle(.borderlessButton)
+                            .fixedSize()
+                            .help("按住 ⌥ Option 并滚动可缩放 PDF")
+                        }
+                        .padding(.horizontal, 10)
+                        .frame(height: 26)
+                        .yanyeGlassSurface(in: Capsule(), interactive: true)
                     }
-                    .menuStyle(.borderlessButton)
-                    .fixedSize()
-                    .help("按住 ⌥ Option 并滚动可缩放 PDF")
                 }
             }
 
@@ -244,26 +376,75 @@ struct WorkspaceView: View {
                             .foregroundStyle(.secondary)
                         if model.buildState != .running {
                             Button("排版") { model.compile() }
-                                .buttonStyle(.borderedProminent)
+                                .yanyeProminentGlassButton()
                         }
                     }
+                    .padding(.horizontal, 32)
+                    .padding(.vertical, 26)
+                    .yanyeGlassSurface(in: RoundedRectangle(cornerRadius: 16), fallbackFill: Color(nsColor: PaperPalette.chrome))
                     .padding()
                 }
+            }
+            if model.pdfData != nil {
+                pdfStatisticsBar
             }
         }
         .background(Color(nsColor: PaperPalette.desk))
     }
 
-    private func paneHeader<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+    private var pdfStatisticsBar: some View {
+        let summary: String
+        switch model.pdfTextStatistics {
+        case nil:
+            summary = "正在统计字数…"
+        case .unavailable:
+            summary = "无法提取文字"
+        case let .counted(words, hanCharacters):
+            var counts: [String] = []
+            if words > 0 || hanCharacters == 0 { counts.append("\(words.formatted()) 词") }
+            if hanCharacters > 0 { counts.append("\(hanCharacters.formatted()) 汉字") }
+            summary = counts.joined(separator: " · ")
+        }
+        return VStack(spacing: 0) {
+            Divider()
+            HStack(spacing: 6) {
+                Text("PDF 字数")
+                    .foregroundStyle(.secondary)
+                Text(summary)
+                    .monospacedDigit()
+                if model.syncDocument == nil {
+                    Spacer(minLength: 4)
+                    Button("排版以启用定位") { model.compile() }
+                        .buttonStyle(.borderless)
+                        .disabled(model.buildState == .running)
+                        .help("当前 PDF 缺少匹配的 SyncTeX 文件")
+                }
+            }
+            .font(.system(size: 11))
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .help("统计整份 PDF 可提取的文字，包含标题、摘要、参考文献和图表文字。汉字逐字统计，其他文字按词统计，纯数字和标点不计。")
+        }
+        .background(Color(nsColor: PaperPalette.chrome))
+    }
+
+    private func paneHeader<Content: View>(translucent: Bool = false, @ViewBuilder _ content: () -> Content) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 8, content: content)
                 .font(.system(size: 11, weight: .medium))
                 .buttonStyle(.borderless)
                 .padding(.horizontal, 16)
                 .frame(height: 43)
-            Divider()
+            if translucent {
+                Rectangle()
+                    .fill(Color.primary.opacity(0.07))
+                    .frame(height: 0.5)
+            } else {
+                Divider()
+            }
         }
-        .background(Color(nsColor: PaperPalette.chrome))
+        .background(translucent ? Color.clear : Color(nsColor: PaperPalette.chrome))
     }
 
     private var sourceStatus: some View {
@@ -334,6 +515,115 @@ struct WorkspaceView: View {
         }
         .padding(22)
         .frame(minWidth: 640, minHeight: 420)
+    }
+}
+
+private struct SidebarHeaderControls: View {
+    @Binding var navigation: Workspace.Navigation
+    let showsOutlineActions: Bool
+    let onExpandAll: () -> Void
+    let onCollapseAll: () -> Void
+
+    @Namespace private var tabNamespace
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        LiquidGlassContainerView(spacing: 8) {
+            controlsRow
+        }
+        .animation(reduceMotion ? nil : .snappy(duration: 0.24, extraBounce: 0.04), value: showsOutlineActions)
+    }
+
+    @ViewBuilder
+    private var controlsRow: some View {
+        HStack(spacing: 8) {
+            segmentedPill
+            if showsOutlineActions {
+                outlineMenu
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.85).combined(with: .opacity))
+            }
+        }
+    }
+
+    private var segmentedPill: some View {
+        HStack(spacing: 2) {
+            ForEach(Workspace.Navigation.allCases, id: \.self) { tab in
+                let selected = navigation == tab
+                Button {
+                    guard navigation != tab else { return }
+                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.24, extraBounce: 0.06)) {
+                        navigation = tab
+                    }
+                } label: {
+                    Text(tab.rawValue)
+                        .font(.system(size: 11.5, weight: selected ? .semibold : .medium))
+                        .foregroundStyle(selected ? Color(nsColor: PaperPalette.sidebarHeading) : Color(nsColor: PaperPalette.ink).opacity(0.72))
+                        .padding(.horizontal, 12)
+                        .frame(height: 22)
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .background {
+                    if selected {
+                        activeTabPill
+                            .matchedGeometryEffect(id: "SidebarNavigationTab", in: tabNamespace)
+                    }
+                }
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .yanyeGlassSurface(in: Capsule(), interactive: true, fallbackFill: Color(nsColor: PaperPalette.source))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("文稿导航")
+        .help("切换大纲和文件")
+    }
+
+    private var outlineMenu: some View {
+        Menu {
+            Button("展开所有章节", action: onExpandAll)
+            Button("折叠所有章节", action: onCollapseAll)
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Color(nsColor: PaperPalette.ink).opacity(0.8))
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .tint(Color(nsColor: PaperPalette.ink))
+        .fixedSize()
+        .frame(width: 28, height: 28)
+        .contentShape(Circle())
+        .yanyeGlassSurface(in: Circle(), interactive: true, fallbackFill: Color(nsColor: PaperPalette.source))
+        .accessibilityLabel("大纲操作")
+        .help("展开或折叠所有章节")
+    }
+
+    private var activeTabPill: some View {
+        let dark = colorScheme == .dark
+        return Capsule()
+            .fill(Color(nsColor: PaperPalette.accent).opacity(reduceTransparency ? 0.28 : (dark ? 0.26 : 0.16)))
+            .overlay {
+                Capsule().strokeBorder(LiquidGlassStyle.borderGradient(dark: dark), lineWidth: 0.5)
+            }
+            .shadow(color: Color.black.opacity(dark ? 0.25 : 0.06), radius: 2, y: 1)
+    }
+}
+
+private struct SidebarGlassBackground: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    func body(content: Content) -> some View {
+        if reduceTransparency {
+            content.background(Color(nsColor: PaperPalette.sidebar))
+        } else {
+            content.background(
+                Color(nsColor: PaperPalette.sidebar).opacity(colorScheme == .dark ? 0.22 : 0.30)
+            )
+        }
     }
 }
 

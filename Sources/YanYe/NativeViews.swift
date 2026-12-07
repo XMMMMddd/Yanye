@@ -12,6 +12,9 @@ enum PaperPalette {
     static let sidebarHeading = color("252838", "EBEEFA")
     static let command = color("2F5E9B", "89B4FA")
     static let math = color("8C4C38", "F9C99D")
+    static let mathDelimiter = color("276B50", "A6E3A1")
+    static let mathCommand = color("9E3365", "F38BA8")
+    static let mathNumber = color("1F6E75", "94E2D5")
     static let comment = color("636781", "A6ADC8")
     static let cursor = color("41445D", "F5E0DC")
     static let selection = color("DADFED", "393A53")
@@ -54,10 +57,15 @@ final class ManuscriptTextView: NSTextView {
     var assistance: EditorAssistance?
     var math: EditorMath?
     let folding = SourceFolding()
+    private(set) var textGeneration: UInt64 = 0
     private var processingTypedKey = false
     private var caretAnimator: CaretAnimator?
     private var pendingBlinkReset = false
     private var windowKeyObservers: [NSObjectProtocol] = []
+
+    func noteTextChanged() {
+        textGeneration &+= 1
+    }
 
     override func keyDown(with event: NSEvent) {
         let key = KeyStroke(event: event)
@@ -113,6 +121,13 @@ final class ManuscriptTextView: NSTextView {
         return accepted
     }
 
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        if let hit = super.hitTest(point) { return hit }
+        // AppKit's NSTextView.hitTest ignores the right textContainerInset strip; route clicks there to the editor.
+        let local = convert(point, from: superview)
+        return bounds.contains(local) ? self : nil
+    }
+
     override func mouseDown(with event: NSEvent) {
         assistance?.dismiss()
         math?.breakSnippetSequence()
@@ -163,12 +178,11 @@ final class ManuscriptTextView: NSTextView {
     private func snapBeforeSoftWrapSpace(at point: NSPoint? = nil) {
         let selection = selectedRange()
         guard selection.length == 0, selectionAffinity == .upstream,
-              let layout = layoutManager else { return }
-        let source = string as NSString
+              let layout = layoutManager, let source = textStorage?.mutableString else { return }
         var target = selection.location
         guard target > 0, target <= source.length else { return }
         let lineGlyph = layout.glyphIndexForCharacter(at: target - 1)
-        guard lineGlyph < layout.numberOfGlyphs else { return }
+        guard layout.isValidGlyphIndex(lineGlyph) else { return }
         var glyphRange = NSRange()
         let lineRect = layout.lineFragmentRect(forGlyphAt: lineGlyph, effectiveRange: &glyphRange)
         let lineStart = layout.characterIndexForGlyph(at: glyphRange.location)
@@ -187,8 +201,17 @@ final class ManuscriptTextView: NSTextView {
         let selection = selectedRange()
         if selection.length == 0, let position = folding.enteringInlineFormula(from: selection.location, movingRight: true) {
             revealInlineFormula(at: position)
-        } else {
-            super.moveRight(sender)
+            return
+        }
+        if selection.length == 0, selectionAffinity == .upstream, isSoftWrapAfterVisibleChar(at: selection.location) {
+            setSelectedRange(selection, affinity: .downstream, stillSelecting: false)
+            return
+        }
+        super.moveRight(sender)
+        let updated = selectedRange()
+        if selection.length == 0, updated.length == 0, updated.location == selection.location + 1,
+           selectionAffinity == .downstream, isSoftWrapAfterVisibleChar(at: updated.location) {
+            setSelectedRange(updated, affinity: .upstream, stillSelecting: false)
         }
     }
 
@@ -196,9 +219,26 @@ final class ManuscriptTextView: NSTextView {
         let selection = selectedRange()
         if selection.length == 0, let position = folding.enteringInlineFormula(from: selection.location, movingRight: false) {
             revealInlineFormula(at: position)
-        } else {
-            super.moveLeft(sender)
+            return
         }
+        if selection.length == 0, selectionAffinity == .downstream, isSoftWrapAfterVisibleChar(at: selection.location) {
+            setSelectedRange(selection, affinity: .upstream, stillSelecting: false)
+            return
+        }
+        super.moveLeft(sender)
+    }
+
+    private func isSoftWrapAfterVisibleChar(at position: Int) -> Bool {
+        guard let source = textStorage?.mutableString, let layout = layoutManager,
+              position > 0, position < source.length else { return false }
+        let character = source.character(at: position - 1)
+        guard character != 32, character != 9, character != 10, character != 13 else { return false }
+        let previousGlyph = layout.glyphIndexForCharacter(at: position - 1)
+        let currentGlyph = layout.glyphIndexForCharacter(at: position)
+        guard layout.isValidGlyphIndex(previousGlyph), layout.isValidGlyphIndex(currentGlyph) else { return false }
+        let previousLine = layout.lineFragmentRect(forGlyphAt: previousGlyph, effectiveRange: nil)
+        let currentLine = layout.lineFragmentRect(forGlyphAt: currentGlyph, effectiveRange: nil)
+        return abs(previousLine.minY - currentLine.minY) > 0.5
     }
 
     private func revealInlineFormula(at position: Int) {
@@ -235,6 +275,7 @@ final class ManuscriptTextView: NSTextView {
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         needsDisplay = true
+        folding.syncInlineFormulaLayers(in: self, force: true)
         math?.refreshPreview()
         caretAnimator?.updateAppearance(color: insertionPointColor)
     }
@@ -246,7 +287,8 @@ final class ManuscriptTextView: NSTextView {
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
-        folding.drawInlineFormulas(in: self, dirty: dirtyRect)
+        // The text view has laid out the visible glyphs before placing the formula layers.
+        folding.syncInlineFormulaLayers(in: self)
         folding.drawIndicators(in: self, dirty: dirtyRect)
     }
 
@@ -298,7 +340,7 @@ final class ManuscriptTextView: NSTextView {
             baseline = rect.midY + height / 2 + font.descender
         }
 
-        let length = (string as NSString).length
+        let length = textStorage?.length ?? 0
         if let layout = layoutManager, let container = textContainer, length > 0 {
             let yInContainer = rect.midY - origin.y
             let extra = layout.extraLineFragmentRect
@@ -308,7 +350,7 @@ final class ManuscriptTextView: NSTextView {
                 let position = min(selectedRange().location, length)
                 let candidate = layout.glyphIndexForCharacter(at: min(position, length - 1))
                 let glyph: Int
-                if candidate < layout.numberOfGlyphs {
+                if layout.isValidGlyphIndex(candidate) {
                     let candidateLine = layout.lineFragmentRect(forGlyphAt: candidate, effectiveRange: nil)
                     if candidateLine.minY <= yInContainer, yInContainer <= candidateLine.maxY {
                         glyph = candidate
@@ -319,7 +361,7 @@ final class ManuscriptTextView: NSTextView {
                 } else {
                     glyph = layout.glyphIndex(for: point, in: container)
                 }
-                if glyph < layout.numberOfGlyphs {
+                if layout.isValidGlyphIndex(glyph) {
                     let line = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
                     let glyphY = layout.location(forGlyphAt: glyph).y
                     // Blank "\n" lines report glyphY == line.height; keep the font's typographic baseline there.
@@ -347,6 +389,7 @@ struct SourceEditor: NSViewRepresentable {
         let source = NSTextView.scrollableTextView()
         let container = NSTextContainer()
         let layout = NSLayoutManager()
+        layout.allowsNonContiguousLayout = true
         let storage = NSTextStorage()
         storage.addLayoutManager(layout)
         layout.addTextContainer(container)
@@ -376,6 +419,11 @@ struct SourceEditor: NSViewRepresentable {
         editor.delegate = context.coordinator
         editor.assistance = EditorAssistance(editor: editor, model: model)
         editor.math = EditorMath(editor: editor, model: model)
+        let coordinator = context.coordinator
+        editor.math?.onBackgroundMapReady = { [weak coordinator, weak editor] in
+            guard let coordinator, let editor else { return }
+            coordinator.refreshVisibleStyle(in: editor)
+        }
         layout.delegate = editor.folding
         editor.setAccessibilityLabel("LaTeX 源稿")
         source.documentView = editor
@@ -384,6 +432,7 @@ struct SourceEditor: NSViewRepresentable {
         source.backgroundColor = PaperPalette.source
         source.hasHorizontalScroller = false
         source.autohidesScrollers = true
+        context.coordinator.observe(editor, in: source)
         context.coordinator.load(editor, text: model.text, range: model.selection)
         model.editor = editor
         return source
@@ -397,7 +446,7 @@ struct SourceEditor: NSViewRepresentable {
         coordinator.revision = model.editorRevision
         let changedBuffer = coordinator.active != model.active
         coordinator.active = model.active
-        if changedBuffer || editor.string != model.text {
+        if changedBuffer || coordinator.loadedTextRevision != model.textRevision {
             coordinator.load(editor, text: model.text, range: model.selection)
         }
         if let range = model.revealRange {
@@ -411,6 +460,7 @@ struct SourceEditor: NSViewRepresentable {
                 editor.showFindIndicator(for: indicator)
             }
             coordinator.isUpdating = false
+            coordinator.styleVisibleIfNeeded(in: editor)
         }
     }
 
@@ -421,12 +471,27 @@ struct SourceEditor: NSViewRepresentable {
         private let model: Workspace
         var active: URL?
         var revision: Int
+        private(set) var loadedTextRevision: UInt64?
         var isUpdating = false
+        private var pendingTextEdit = false
         private var fontSize: Int
         private var base: [NSAttributedString.Key: Any]
         private var pendingStyle: Task<Void, Never>?
-        private static let tokens = try! NSRegularExpression(
-            pattern: #"\\%|%[^\r\n]*|(?<!\$)(\$\$?)(?!\$)(?:\\[^\r\n]|[^\\$%\r\n])*?\1(?!\$)|\${1,2}|\\\([^\r\n]*?\\\)|\\\[[^\r\n]*?\\\]|\\[A-Za-z@]+\*?|\\[^ \r\n]|[{}\[\]&]"#
+        private var pendingDiagnostics: Task<Void, Never>?
+        private weak var observedEditor: ManuscriptTextView?
+        private weak var observedClipView: NSClipView?
+        private weak var observedStorage: NSTextStorage?
+        private var lastStyle: (generation: UInt64, range: NSRange)?
+        private var lastDiagnostics: (generation: UInt64, issues: [TeXStructure.Diagnostic])?
+        private static let largeDocumentThreshold = 30_000
+        private static let proseTokens = try! NSRegularExpression(
+            pattern: #"\\%|%[^\r\n]*|\\[A-Za-z@]+\*?|\\[^ \r\n]|[{}\[\]&]|\${1,2}"#
+        )
+        private static let mathSubtokens = try! NSRegularExpression(
+            pattern: #"\\[A-Za-z@]+\*?|\\[^ \r\n]|[{}\[\]_^&]|\d+(?:\.\d+)?"#
+        )
+        private static let commentTokens = try! NSRegularExpression(
+            pattern: #"\\\\|\\%|%[^\r\n]*"#
         )
 
         init(_ model: Workspace) {
@@ -435,6 +500,69 @@ struct SourceEditor: NSViewRepresentable {
             revision = model.editorRevision
             fontSize = SourceTypography.shared.size
             base = Self.attributes(size: fontSize)
+        }
+
+        deinit {
+            NotificationCenter.default.removeObserver(self)
+        }
+
+        func observe(_ editor: ManuscriptTextView, in scroll: NSScrollView) {
+            if let clip = observedClipView {
+                NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: clip)
+            }
+            if let storage = observedStorage {
+                NotificationCenter.default.removeObserver(self, name: NSTextStorage.didProcessEditingNotification, object: storage)
+            }
+            scroll.contentView.postsBoundsChangedNotifications = true
+            observedEditor = editor
+            observedClipView = scroll.contentView
+            observedStorage = editor.textStorage
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(viewportDidScroll(_:)),
+                name: NSView.boundsDidChangeNotification,
+                object: scroll.contentView
+            )
+            if let storage = editor.textStorage {
+                NotificationCenter.default.addObserver(
+                    self,
+                    selector: #selector(storageDidProcessEditing(_:)),
+                    name: NSTextStorage.didProcessEditingNotification,
+                    object: storage
+                )
+            }
+        }
+
+        @objc private func storageDidProcessEditing(_ notification: Notification) {
+            guard let storage = notification.object as? NSTextStorage,
+                  storage.editedMask.contains(.editedCharacters) else { return }
+            observedEditor?.noteTextChanged()
+        }
+
+        @objc private func viewportDidScroll(_ notification: Notification) {
+            guard !isUpdating, let editor = observedEditor else { return }
+            editor.folding.syncInlineFormulaLayers(in: editor)
+            styleVisibleIfNeeded(in: editor)
+        }
+
+        func refreshVisibleStyle(in editor: ManuscriptTextView) {
+            let text = editor.string
+            let target = visibleStyleRange(for: editor, in: text as NSString)
+            style(editor, text: text, range: target, includeDiagnostics: false)
+        }
+
+        func styleVisibleIfNeeded(in editor: ManuscriptTextView) {
+            guard let storage = editor.textStorage, storage.length > Self.largeDocumentThreshold,
+                  let layout = editor.layoutManager, let container = editor.textContainer else { return }
+            let visible = viewportCharacterRange(for: editor, layout: layout, container: container, length: storage.length)
+            // A scroll changes the viewport, not the text generation.
+            if let lastStyle, lastStyle.generation == editor.textGeneration,
+               visible.location >= lastStyle.range.location,
+               NSMaxRange(visible) <= NSMaxRange(lastStyle.range) {
+                return
+            }
+            let target = visibleStyleRange(around: visible, in: storage.mutableString)
+            style(editor, text: editor.string, range: target, includeDiagnostics: false)
         }
 
         private static func attributes(size: Int) -> [NSAttributedString.Key: Any] {
@@ -464,6 +592,7 @@ struct SourceEditor: NSViewRepresentable {
                 scroll.reflectScrolledClipView(scroll.contentView)
             }
             editor.assistance?.dismiss()
+            styleVisibleIfNeeded(in: editor)
             editor.math?.refreshPreview()
         }
 
@@ -485,24 +614,37 @@ struct SourceEditor: NSViewRepresentable {
 
         func load(_ editor: ManuscriptTextView, text: String, range: NSRange) {
             pendingStyle?.cancel()
+            pendingDiagnostics?.cancel()
+            lastStyle = nil
+            lastDiagnostics = nil
             editor.assistance?.reset()
-            editor.math?.hidePreview()
-            editor.math?.inline.clear()
+            let prepared = model.reloadedMath.flatMap { $0.revision == model.textRevision ? $0.map : nil }
+            isUpdating = true
+            editor.math?.beginReload(preservingBlockViews: prepared != nil)
             editor.folding.clear(in: editor)
             editor.resetCaretAnimation()
-            isUpdating = true
             editor.textStorage?.setAttributedString(NSAttributedString(string: text, attributes: base))
+            editor.noteTextChanged()
+            if let prepared { editor.math?.installReloadedMap(prepared, in: editor) }
+            loadedTextRevision = model.textRevision
             editor.typingAttributes = base
-            style(editor, range: NSRange(location: 0, length: (text as NSString).length))
+            let source = text as NSString
+            let target = visibleStyleRange(for: editor, in: source)
+            let isLarge = source.length > Self.largeDocumentThreshold
+            style(editor, text: text, range: target, includeDiagnostics: !isLarge)
+            if isLarge {
+                scheduleDiagnostics(for: editor, text: text, delay: .zero)
+            }
             editor.setSelectedRange(range)
             isUpdating = false
-            editor.math?.refreshPreview()
+            editor.math?.finishReload()
         }
 
         func undoManager(for view: NSTextView) -> UndoManager? { model.undoManager }
 
         func textView(_ view: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
             if let editor = view as? ManuscriptTextView, !isUpdating {
+                if replacementString != nil { pendingTextEdit = true }
                 editor.assistance?.willEdit(range, replacement: replacementString)
                 editor.folding.change(range, replacement: replacementString, in: editor)
             }
@@ -510,21 +652,32 @@ struct SourceEditor: NSViewRepresentable {
         }
 
         func textDidChange(_ notification: Notification) {
+            pendingTextEdit = false
             guard !isUpdating, let editor = notification.object as? ManuscriptTextView else { return }
             if model.undoManager.isUndoing || model.undoManager.isRedoing {
                 editor.assistance?.reset()
                 editor.math?.breakSnippetSequence()
                 normalizeTypography(in: editor)
             }
-            model.edit(editor.string)
+            let text = editor.string
+            model.edit(text, knownChanged: true)
+            loadedTextRevision = model.textRevision
             model.select(editor.selectedRange())
             editor.assistance?.didEdit()
-            editor.math?.refreshPreview()
+            editor.math?.scheduleRefreshPreview()
             pendingStyle?.cancel()
+            pendingDiagnostics?.cancel()
+            let isLarge = (editor.textStorage?.length ?? 0) > Self.largeDocumentThreshold
             pendingStyle = Task { [weak self, weak editor] in
                 try? await Task.sleep(for: .milliseconds(85))
                 guard !Task.isCancelled, let self, let editor, !editor.hasMarkedText() else { return }
-                self.style(editor, range: NSRange(location: 0, length: (editor.string as NSString).length))
+                let current = editor.string
+                let source = current as NSString
+                let target = self.visibleStyleRange(for: editor, in: source)
+                self.style(editor, text: current, range: target, includeDiagnostics: !isLarge)
+            }
+            if isLarge {
+                scheduleDiagnostics(for: editor, text: text, delay: .milliseconds(220))
             }
         }
 
@@ -533,35 +686,179 @@ struct SourceEditor: NSViewRepresentable {
             model.select(editor.selectedRange())
             editor.typingAttributes = base
             editor.assistance?.selectionChanged()
-            editor.math?.refreshPreview()
+            if pendingTextEdit && (editor.textStorage?.length ?? 0) > 40_000 {
+                editor.math?.scheduleRefreshPreview()
+            } else {
+                editor.math?.refreshPreview()
+            }
         }
 
-        private func style(_ editor: NSTextView, range: NSRange) {
-            guard let layout = editor.layoutManager else { return }
-            let text = editor.string
-            let source = text as NSString
-            // Highlighting is draw-only. Typing, wrapping and caret geometry use the source font.
-            layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: range)
-            Self.tokens.enumerateMatches(in: text, range: range) { match, _, _ in
-                guard let range = match?.range else { return }
-                let token = source.substring(with: range)
-                let color = token.hasPrefix("%") ? PaperPalette.comment :
-                    (token.hasPrefix("$") || token.hasPrefix("\\(") || token.hasPrefix("\\[") ? PaperPalette.math : PaperPalette.command)
-                layout.addTemporaryAttribute(.foregroundColor, value: color, forCharacterRange: range)
+        private func viewportCharacterRange(for editor: NSTextView, layout: NSLayoutManager,
+                                            container: NSTextContainer, length: Int) -> NSRange {
+            guard length > 0 else { return NSRange(location: 0, length: 0) }
+            let viewport = editor.visibleRect
+            let rect = NSRect(x: 0, y: max(0, viewport.minY - editor.textContainerOrigin.y),
+                              width: max(1, container.size.width), height: max(1, viewport.height + editor.textContainerOrigin.y))
+            let glyphs = layout.glyphRange(forBoundingRectWithoutAdditionalLayout: rect, in: container)
+            let range = layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+            let location = min(max(0, range.location), length)
+            return NSRange(location: location, length: min(range.length, length - location))
+        }
+
+        private func visibleStyleRange(for editor: NSTextView, in source: NSString) -> NSRange {
+            let length = source.length
+            guard length > Self.largeDocumentThreshold,
+                  let layout = editor.layoutManager,
+                  let container = editor.textContainer else {
+                return NSRange(location: 0, length: length)
             }
-            let diagnostics = model.active?.pathExtension.lowercased() == "bib" ? [] : TeXStructure.diagnostics(in: text)
+            let visible = viewportCharacterRange(for: editor, layout: layout, container: container, length: length)
+            return visibleStyleRange(around: visible, in: source)
+        }
+
+        private func visibleStyleRange(around visible: NSRange, in source: NSString) -> NSRange {
+            let length = source.length
+            let start = max(0, visible.location - 3_000)
+            let end = min(length, NSMaxRange(visible) + (visible.length == 0 ? 8_000 : 3_000))
+            let lineStart = source.lineRange(for: NSRange(location: start, length: 0)).location
+            let lineEnd = end < length ? NSMaxRange(source.lineRange(for: NSRange(location: end, length: 0))) : length
+            return NSRange(location: lineStart, length: max(0, lineEnd - lineStart))
+        }
+
+        private func scheduleDiagnostics(for editor: ManuscriptTextView, text: String, delay: Duration) {
+            pendingDiagnostics?.cancel()
+            let isBib = model.active?.pathExtension.lowercased() == "bib"
+            let generation = editor.textGeneration
+            let revision = model.textRevision
+            pendingDiagnostics = Task { [weak self, weak editor] in
+                if delay > .zero {
+                    try? await Task.sleep(for: delay)
+                    guard !Task.isCancelled else { return }
+                }
+                let diagnostics: [TeXStructure.Diagnostic] = if isBib {
+                    []
+                } else {
+                    await Task.detached(priority: .utility) {
+                        TeXStructure.diagnostics(in: text)
+                    }.value
+                }
+                guard !Task.isCancelled, let self, let editor,
+                      editor.textGeneration == generation, self.model.textRevision == revision else { return }
+                self.lastDiagnostics = (generation, diagnostics)
+                if let layout = editor.layoutManager, let storage = editor.textStorage {
+                    let target = self.visibleStyleRange(for: editor, in: storage.mutableString)
+                    self.applyDiagnostics(diagnostics, to: layout, range: target)
+                }
+                self.model.updateSyntaxIssues(diagnostics)
+            }
+        }
+
+        private func applyDiagnostics(_ diagnostics: [TeXStructure.Diagnostic], to layout: NSLayoutManager, range: NSRange) {
             layout.removeTemporaryAttribute(.underlineStyle, forCharacterRange: range)
             layout.removeTemporaryAttribute(.underlineColor, forCharacterRange: range)
+            let limit = NSMaxRange(range)
             for issue in diagnostics {
+                let issueRange = NSRange(location: issue.offset, length: issue.length)
+                let visibleIssue = NSIntersectionRange(issueRange, range)
+                guard visibleIssue.length > 0, NSMaxRange(visibleIssue) <= limit else { continue }
                 layout.addTemporaryAttributes([
                     .underlineStyle: NSUnderlineStyle.patternDot.rawValue | NSUnderlineStyle.single.rawValue,
                     .underlineColor: NSColor.systemOrange
-                ], forCharacterRange: NSRange(location: issue.offset, length: issue.length))
+                ], forCharacterRange: visibleIssue)
             }
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.model.text == text else { return }
-                self.model.updateSyntaxIssues(diagnostics)
+        }
+
+        private func style(_ editor: ManuscriptTextView, text: String, range: NSRange, includeDiagnostics: Bool) {
+            guard let layout = editor.layoutManager else { return }
+            let source = text as NSString
+            let isBib = model.active?.pathExtension.lowercased() == "bib"
+            let generation = editor.textGeneration
+            lastStyle = (generation, range)
+            // Highlighting is draw-only. Typing, wrapping and caret geometry use the source font.
+            layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: range)
+            Self.proseTokens.enumerateMatches(in: text, range: range) { match, _, _ in
+                guard let tokenRange = match?.range else { return }
+                let token = source.substring(with: tokenRange)
+                guard !token.hasPrefix("%") else { return }
+                let color = token.hasPrefix("$") ? PaperPalette.mathDelimiter : PaperPalette.command
+                layout.addTemporaryAttribute(.foregroundColor, value: color, forCharacterRange: tokenRange)
             }
+            if !isBib {
+                let mathMap: TeXMathMap? = if let math = editor.math {
+                    math.syncContext(for: text)
+                } else if source.length <= Self.largeDocumentThreshold {
+                    TeXMathMap(text)
+                } else {
+                    nil
+                }
+                if let mathMap {
+                    let mathText = mathMap.code as String
+                    let rangeEnd = NSMaxRange(range)
+                    let startIndex = Self.firstRegionIndex(atOrAfter: range.location, in: mathMap.regions)
+                    for region in mathMap.regions[startIndex...] {
+                        if region.opening.location >= rangeEnd { break }
+                        let body = NSIntersectionRange(region.body, range)
+                        if body.length > 0 {
+                            layout.addTemporaryAttribute(.foregroundColor, value: PaperPalette.math, forCharacterRange: body)
+                            Self.mathSubtokens.enumerateMatches(in: mathText, range: body) { match, _, _ in
+                                guard let subrange = match?.range, subrange.length > 0 else { return }
+                                let first = mathMap.code.character(at: subrange.location)
+                                let color: NSColor
+                                if first == 92 {
+                                    color = PaperPalette.mathCommand
+                                } else if first >= 48 && first <= 57 {
+                                    color = PaperPalette.mathNumber
+                                } else {
+                                    color = PaperPalette.command
+                                }
+                                layout.addTemporaryAttribute(.foregroundColor, value: color, forCharacterRange: subrange)
+                            }
+                        }
+                        if !region.delimiter.hasPrefix("\\begin") {
+                            let opening = NSIntersectionRange(region.opening, range)
+                            if opening.length > 0 {
+                                layout.addTemporaryAttribute(.foregroundColor, value: PaperPalette.mathDelimiter, forCharacterRange: opening)
+                            }
+                            if let closing = region.closing {
+                                let closingRange = NSIntersectionRange(closing, range)
+                                if closingRange.length > 0 {
+                                    layout.addTemporaryAttribute(.foregroundColor, value: PaperPalette.mathDelimiter, forCharacterRange: closingRange)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Self.commentTokens.enumerateMatches(in: text, range: range) { match, _, _ in
+                guard let commentRange = match?.range, commentRange.length > 0,
+                      source.character(at: commentRange.location) == 37 else { return }
+                layout.addTemporaryAttribute(.foregroundColor, value: PaperPalette.comment, forCharacterRange: commentRange)
+            }
+            if includeDiagnostics {
+                let diagnostics = isBib ? [] : TeXStructure.diagnostics(in: text)
+                lastDiagnostics = (generation, diagnostics)
+                applyDiagnostics(diagnostics, to: layout, range: range)
+                let revision = model.textRevision
+                DispatchQueue.main.async { [weak self, weak editor] in
+                    guard let self, editor?.textGeneration == generation, self.model.textRevision == revision else { return }
+                    self.model.updateSyntaxIssues(diagnostics)
+                }
+            } else if let lastDiagnostics, lastDiagnostics.generation == generation {
+                applyDiagnostics(lastDiagnostics.issues, to: layout, range: range)
+            }
+        }
+
+        private static func firstRegionIndex(atOrAfter offset: Int, in regions: [TeXMathRegion]) -> Int {
+            var lower = 0
+            var upper = regions.count
+            while lower < upper {
+                let middle = lower + (upper - lower) / 2
+                let region = regions[middle]
+                let end = region.closing.map(NSMaxRange) ?? NSMaxRange(region.body)
+                if end <= offset { lower = middle + 1 }
+                else { upper = middle }
+            }
+            return lower
         }
     }
 }
@@ -586,12 +883,15 @@ struct PDFPaper: NSViewRepresentable {
     }
 
     func updateNSView(_ view: PaperView, context: Context) {
+        guard view.loadedPreviewRevision != model.pdfRevision else { return }
         view.load(model.pdfData)
+        view.loadedPreviewRevision = model.pdfRevision
     }
 }
 
 final class PaperView: PDFView {
     weak var workspace: Workspace?
+    var loadedPreviewRevision: UInt64?
     private var loadedData: Data?
     private var fitsWidth = true
     private var previewMonitor: Any?
@@ -625,21 +925,23 @@ final class PaperView: PDFView {
             }
             let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
             let reverseClick = modifiers == .command || (modifiers.isEmpty && event.clickCount == 2)
-            guard reverseClick, let page = self.page(for: point, nearest: false),
-                  let document = self.document else { return event }
-            let coordinate = self.convert(point, to: page)
-            let bounds = page.bounds(for: .mediaBox)
-            let index = document.index(for: page)
-            let query = self.searchableText(at: index, in: document).flatMap {
-                PDFSyncText.ReverseQuery(page: $0, clickedAt: coordinate, on: page,
-                    previous: self.searchableText(at: index - 1, in: document),
-                    next: self.searchableText(at: index + 1, in: document))
-            }
-            workspace.syncToSource(Typesetter.PDFLocation(page: index + 1,
-                x: coordinate.x - bounds.minX, y: bounds.maxY - coordinate.y), text: query)
+            guard reverseClick, let page = self.page(for: point, nearest: false) else { return event }
+            self.syncToSource(at: self.convert(point, to: page), on: page)
             return nil
         }
         reportState()
+    }
+
+    func syncToSource(at coordinate: CGPoint, on page: PDFPage) {
+        guard let workspace, loadedPreviewRevision == workspace.pdfRevision, let document else { return }
+        let bounds = page.bounds(for: .mediaBox)
+        let index = document.index(for: page)
+        let query = searchableText(at: index, in: document).flatMap {
+            PDFSyncText.ReverseQuery(page: $0, clickedAt: coordinate, on: page,
+                previous: searchableText(at: index - 1, in: document), next: searchableText(at: index + 1, in: document))
+        }
+        workspace.syncToSource(Typesetter.PDFLocation(page: index + 1,
+            x: coordinate.x - bounds.minX, y: bounds.maxY - coordinate.y), text: query)
     }
 
     override func layout() {
@@ -783,7 +1085,12 @@ final class PaperView: PDFView {
                 guard let score = alternatives.map(\.score).max(),
                       score >= (boxes.isEmpty ? 12 : 2),
                       let selection = page.selection(for: range) else { continue }
-                let rects = selection.selectionsByLine().map { $0.bounds(for: page) }.filter { !$0.isEmpty }
+                let rects = selection.selectionsByLine().compactMap { lineSelection -> CGRect? in
+                    let raw = lineSelection.bounds(for: page)
+                    guard !raw.isEmpty else { return nil }
+                    let target = lineSelection.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                    return Self.tightenedRect(raw, matching: target, on: page, hints: boxes)
+                }
                 guard !rects.isEmpty else { continue }
                 let withinHint = rects.contains { rect in
                     boxes.contains { $0.contains(CGPoint(x: rect.midX, y: rect.midY)) }
@@ -803,6 +1110,62 @@ final class PaperView: PDFView {
             return nil
         }
         return (best.page, best.rects.map { $0.insetBy(dx: -2, dy: -1) })
+    }
+
+    private static func tightenedRect(_ rect: CGRect, matching target: String,
+                                      on page: PDFPage, hints: [CGRect]) -> CGRect {
+        let hintHeight = hints.lazy.map { max(0, $0.height - 6) }.filter { $0 > 4 && $0 < 24 }.min() ?? 13
+        let expectedHeight = max(16, hintHeight * 1.45)
+        guard rect.height > expectedHeight, rect.width > 2, !target.isEmpty else { return rect }
+
+        let minX = rect.minX + min(1, rect.width * 0.25)
+        let maxX = rect.maxX - min(1, rect.width * 0.25)
+        func matchesTarget(atY y: CGFloat) -> Bool {
+            guard let text = page.selection(from: CGPoint(x: minX, y: y), to: CGPoint(x: maxX, y: y))?
+                .string?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
+                return false
+            }
+            return text == target || target.contains(text) || text.contains(target)
+        }
+
+        for hint in hints where hint.height > 4 && hint.height < 28
+            && hint.minX <= rect.maxX && hint.maxX >= rect.minX
+            && hint.minY >= rect.minY - 2 && hint.maxY <= rect.maxY + 2 {
+            if matchesTarget(atY: hint.midY) {
+                let low = max(rect.minY, hint.minY - 1)
+                let high = min(rect.maxY, max(hint.maxY + 1, low + 13))
+                return CGRect(x: rect.minX, y: low, width: rect.width, height: high - low)
+            }
+        }
+
+        let step = max(1.0, rect.height / 40)
+        var hitMinY: CGFloat?
+        var hitMaxY: CGFloat?
+        var y = rect.minY + 0.5
+        while y < rect.maxY {
+            if matchesTarget(atY: y) {
+                hitMinY = hitMinY.map { min($0, y) } ?? y
+                hitMaxY = hitMaxY.map { max($0, y) } ?? y
+            }
+            y += step
+        }
+        guard let low = hitMinY, let high = hitMaxY else { return rect }
+        let bandMin = max(rect.minY, low - 1)
+        let bandMax = min(rect.maxY, high + 1)
+        let band = CGRect(x: rect.minX, y: bandMin, width: rect.width, height: bandMax - bandMin)
+        guard band.height > expectedHeight else { return band }
+
+        // PDFKit can merge blank interline space into a line near tall math. Anchor on the tight edge.
+        let trimTop = rect.maxY - band.maxY
+        let trimBottom = band.minY - rect.minY
+        let clampedHeight = min(band.height, max(13.5, hintHeight * 1.25))
+        if trimBottom > trimTop + 3 {
+            return CGRect(x: band.minX, y: band.maxY - clampedHeight, width: band.width, height: clampedHeight)
+        }
+        if trimTop > trimBottom + 3 {
+            return CGRect(x: band.minX, y: band.minY, width: band.width, height: clampedHeight)
+        }
+        return band
     }
 
     private func searchableText(at index: Int, in document: PDFDocument) -> PDFSyncText.PageText? {
