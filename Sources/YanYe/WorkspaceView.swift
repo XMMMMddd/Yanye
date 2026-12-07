@@ -269,10 +269,7 @@ struct WorkspaceView: View {
                         .lineLimit(1)
                         .padding(.horizontal, 9)
                         .frame(height: 24)
-                        .yanyeGlassSurface(
-                            in: Capsule(),
-                            tint: model.chordHint == nil ? nil : Color(nsColor: PaperPalette.accent)
-                        )
+                        .yanyeGlassSurface(in: Capsule())
                         .help(feedback)
                         .layoutPriority(1)
                 }
@@ -706,7 +703,7 @@ private struct WorkspaceSplit: NSViewControllerRepresentable {
                 item.isCollapsed = !model.showingPreview
             case .audit:
                 item = NSSplitViewItem(viewController: host)
-                item.minimumThickness = 290
+                item.minimumThickness = 304
                 item.maximumThickness = 460
                 item.preferredThicknessFraction = 0.24
                 item.isCollapsed = !model.showingAcademicAudit
