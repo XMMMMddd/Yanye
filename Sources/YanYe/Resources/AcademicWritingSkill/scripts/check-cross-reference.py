@@ -45,14 +45,15 @@ FLOAT_ENVIRONMENT = re.compile(
 EQUATION_ENVIRONMENT = re.compile(r'\\begin\{(equation\*?|align\*?|gather\*?|multline\*?|eqnarray\*?)\}')
 HANDWRITTEN_EQUATION = re.compile(
     rf'(?<![A-Za-z])(?:Equations?|Eqs?\.?)(?![A-Za-z])\s*({NUMBER_SEQUENCE})'
-    rf'|(?:公式|(?<![方形模范样])式)\s*({NUMBER_SEQUENCE})', re.I)
+    rf'|(?:公式|(?<![方形模范样正格制显隐旧新中西美欧链流])式)\s*({NUMBER_SEQUENCE})', re.I)
 HANDWRITTEN_SECTION = re.compile(
     rf'(?<![A-Za-z])(?:Sections?|Secs?\.?|Chapters?|Chaps?\.?)(?![A-Za-z])\s*({NUMBER_SEQUENCE})'
     rf'|第\s*({NUMBER_SEQUENCE})\s*[节章]', re.I)
 POSITIONAL = re.compile(
     r'(?i)\b(?:as (?:shown|described|discussed|defined) (?:above|below)'
     r'|the (?:above|below) (?:equation|section|figure|table|paragraph))\b'
-    r'|(?:如上|如下|上述|下述)\s*(?:图|表|式|节|文)|(?:上|下)\s*(?:图|表|式|节)')
+    r'|(?:如上|如下|上述|下述)\s*(?:(?:图|表|式|节)(?![现示明达述])|文(?![献件章库化字]))'
+    r'|(?<![以条情假环设框])(?:上|下)\s*(?:图|表|式|节)(?![现示明达述载省面方游午降升跌滑限界标文])')
 
 
 def line_of(text: str, position: int) -> int:
@@ -108,6 +109,7 @@ def audit(raw: str, path: str) -> dict:
             findings.append({
                 'kind': 'unused-label', 'line': record['line'], 'endLine': record['line'],
                 'severity': 'review', 'token': name, 'text': name,
+                'message': f'标签 `{name}` 未在当前检查范围内被 \\ref/\\eqref 引用。',
                 'flags': ['unreferenced'], 'metrics': {'labelType': record['type']},
             })
 
@@ -120,10 +122,14 @@ def audit(raw: str, path: str) -> dict:
             continue
         for match in pattern.finditer(prose):
             number = match.group(1) or match.group(2)
+            num_start = match.start(1) if match.group(1) else match.start(2)
+            if '\\' in source[match.start():num_start]:
+                continue
             findings.append({
                 'kind': kind, 'line': line_of(prose, match.start()), 'endLine': line_of(prose, match.start()),
                 'severity': 'review', 'token': match.group(0).strip(),
                 'text': re.sub(r'\s+', ' ', prose[max(0, match.start() - 30):match.end() + 30]).strip()[:160],
+                'message': f'检测到手写编号「{match.group(0).strip()}」，建议改用 \\ref / \\eqref 自动交叉引用。',
                 'flags': ['handwritten-number'], 'metrics': {'number': number},
             })
 
@@ -133,6 +139,7 @@ def audit(raw: str, path: str) -> dict:
             'endLine': line_of(prose, match.start()), 'severity': 'review',
             'token': match.group(0).strip(),
             'text': re.sub(r'\s+', ' ', prose[max(0, match.start() - 30):match.end() + 30]).strip()[:160],
+            'message': f'检测到位置性指代「{match.group(0).strip()}」，排版变动后可能失效，建议改用标签引用。',
             'flags': ['positional'], 'metrics': {},
         })
 

@@ -82,9 +82,18 @@ def visible_text(text: str, latex: bool = False, display_boundary: bool = False)
                 'bibliography bibliographystyle addbibresource printbibliography '
                 'documentclass usepackage url path nolinkurl index glossary '
                 'addcontentsline setcounter setlength hypersetup geometry newgeometry '
-                'definecolor captionsetup tikzset pgfplotsset lstset pagestyle thispagestyle '
-                'fancypagestyle titleformat titlespacing '
+                'definecolor colorlet captionsetup tikzset pgfplotsset lstset lstdefinestyle tcbset '
+                'pagestyle thispagestyle fancypagestyle titleformat titlespacing '
                 'title author date keywords keyword keywordsCN keywordsEN Keywords KeywordsCN KeywordsEN '
+                'affil affiliation altaffiliation institute address email ead corauth corauthref cortext '
+                'orcid orcidlink thanks funding grant runningtitle shorttitle titlerunning authorrunning '
+                'markboth markright fancyhead fancyfoot lhead rhead chead lfoot rfoot cfoot '
+                'subjclass msc jel pacs ccsdesc ccsdescxml enauthor englishtitle ensupervisor supervisor '
+                'department school degree received accepted published arxiv preprint '
+                'editor journal volume issue pages copyrightyear pubyear pdfinfo graphicspath '
+                'theoremstyle newtheorem newenvironment renewenvironment '
+                'DeclarePairedDelimiter DeclareMathAlphabet DeclareSymbolFont SetSymbolFont '
+                'rowcolor cellcolor '
                 'newcommand renewcommand providecommand '
                 'NewDocumentCommand RenewDocumentCommand DeclareMathOperator').split())
     command = re.compile(r'\\([A-Za-z@]+)\*?')
@@ -111,7 +120,8 @@ def visible_text(text: str, latex: bool = False, display_boundary: bool = False)
         pos = end
     pieces.append(text[pos:])
     prose = ''.join(pieces).replace('{', ' ').replace('}', ' ')
-    return re.sub(r'\\([%&#_])', lambda m: ' ' + m[1], prose)
+    prose = re.sub(r'\\([%&#_])', lambda m: ' ' + m[1], prose)
+    return re.sub(r'\\([,;:! /\\])', '  ', prose)
 
 
 
@@ -154,7 +164,7 @@ def prose_source(text: str, path: str = '', include_captions: bool = False,
     original_visible = result
     # Tables, figures, and their data are excluded; caption opt-in restores only
     # caption argument spans, not the table body or graphics source.
-    for match in re.finditer(r'\\begin\{(table\*?|figure\*?|tabular\*?|longtable|array|matrix|bmatrix|pmatrix)\}.*?\\end\{\1\}', text, re.S):
+    for match in re.finditer(r'\\begin\{(table\*?|figure\*?|tabular\*?|longtable|array|matrix|bmatrix|pmatrix|IEEEkeywords|keyword\*?|keywords\*?|MSC|JEL)\}.*?\\end\{\1\}', text, re.S):
         replacement = blank(result[match.start():match.end()])
         if display_boundary and replacement:
             replacement = HARD_BREAK + replacement[1:]
@@ -318,15 +328,23 @@ def definition_records(text, include_chinese=False):
     records = {}
     cjk = r'[\u3400-\u9fff]'
     token = r'[A-Za-z][A-Za-z0-9]*(?:[-/][A-Za-z0-9]+)*'
-    full = r'[A-Za-z][A-Za-z0-9\x27’ \t\r\n\u3000‐‑–-]{1,180}'
+    full = r'[A-Za-z][A-Za-z0-9\x27’/ \t\r\n\u3000‐‑–-]{1,180}'
     full_suffix = r'(?:[ \t\u3000]*(?P<full_suffix>' + cjk + r'{1,6}))?'
     abbr_suffix = r'(?:[ \t\u3000]*(?P<abbr_suffix>' + cjk + r'{1,6}))?'
     abbr = r'(?P<abbr>' + token + r')' + abbr_suffix
-    english = re.compile(r'(?P<full>' + full + r')' + full_suffix + r'\s*[（(]\s*' + abbr + r'\s*[）)]')
+    trail = r'(?:\s*[,;][ \t]*(?:(?:hereafter|see\b|cf\.)[^()（）\n]{0,60})?)?'
+    lead = r'(?:(?:hereafter|abbreviated(?:\s+as)?|short(?:\s+for)?)\s+)?'
+    english = re.compile(r'(?P<full>' + full + r')' + full_suffix + r'\s*[（(]\s*' + lead + abbr + trail + r'\s*[）)]')
+    reverse_english = re.compile(r'(?<![A-Za-z0-9])' + abbr + r'\s*[（(]\s*(?P<full>' + full + r')' + full_suffix + r'\s*[）)]')
     bilingual = re.compile(r'[（(]\s*(?P<full>' + full + r')' + full_suffix
-                           + r'\s*[,，]\s*' + abbr + r'\s*[）)]')
-    word_pattern = re.compile(r"[A-Za-z][A-Za-z0-9'’]*(?:[-‐‑–][A-Za-z0-9'’]+)*")
-    connectors = {'of', 'the', 'and', 'a', 'an', 'based', 'on'}
+                           + r'\s*[,，;；]\s*' + abbr + r'\s*[）)]')
+    word_pattern = re.compile(r"[A-Za-z0-9][A-Za-z0-9'’]*(?:[-‐‑–]+[A-Za-z0-9'’]+)*")
+    connectors = {'of', 'the', 'and', 'a', 'an', 'based', 'on', 'for', 'in', 'with', 'to'}
+    number_words = {
+        'one': '1', 'two': '2', 'three': '3', 'four': '4', 'five': '5',
+        'six': '6', 'seven': '7', 'eight': '8', 'nine': '9', 'ten': '10',
+        'first': '1', 'second': '2', 'third': '3',
+    }
     aliases = {}
 
     def key(abbreviation):
@@ -335,10 +353,13 @@ def definition_records(text, include_chinese=False):
     def words_of(value):
         return [word[0].casefold().translate(str.maketrans('‐‑–', '---')) for word in word_pattern.finditer(value)]
 
-    def add(match, expansion):
-        records.setdefault(match['abbr'], []).append({'full': expansion,
-            'line': text.count('\n', 0, match.start('abbr')) + 1,
-            'start': match.start('abbr')})
+    def add(match, expansion, full_span=None):
+        entry = {'full': expansion,
+                 'line': text.count('\n', 0, match.start('abbr')) + 1,
+                 'start': match.start('abbr')}
+        if full_span is not None:
+            entry['fullStart'], entry['fullEnd'] = full_span
+        records.setdefault(match['abbr'], []).append(entry)
 
     def keep_suffix(match, expansion):
         """Attach the Chinese suffix only when the abbreviation repeats it."""
@@ -346,6 +367,22 @@ def definition_records(text, include_chinese=False):
         tail = (groups.get('full_suffix') or '').strip()
         repeated = (groups.get('abbr_suffix') or '').strip()
         return (expansion + ' ' + tail).strip() if tail and repeated else expansion
+
+    def word_choices(word, all_caps_abbr):
+        parts = [part for part in re.split(r'[-‐‑–]+', word) if part]
+        choices = {word[0].casefold(), ''.join(part[0] for part in parts).casefold()}
+        if word.isupper() and len(word) >= 2:
+            choices.add(word.casefold())
+        if len(parts) >= 2 and parts[0].casefold() in number_words:
+            choices.add(number_words[parts[0].casefold()] + ''.join(p[0].casefold() for p in parts[1:]))
+        elif word.casefold() in number_words:
+            choices.add(number_words[word.casefold()])
+        if word.casefold() in connectors:
+            choices.add('')
+        if not all_caps_abbr:
+            first_part = parts[0] if parts else word
+            choices.update(first_part[:size].casefold() for size in range(2, min(10, len(first_part)) + 1))
+        return choices
 
     # Chinese name (English name, abbreviation) is an explicit declaration,
     # even when an established method's name is not a strict initialism.
@@ -355,9 +392,9 @@ def definition_records(text, include_chinese=False):
                 and re.search(r'[\u3400-\u9fff]{2,50}\s*$', text[max(0, match.start() - 80):match.start()])):
             expansion = keep_suffix(match, match['full'].strip())
             aliases.setdefault(key(match['abbr']), []).append(words_of(expansion))
-            add(match, expansion)
+            add(match, expansion, (match.start('full'), match.end('full')))
 
-    for pattern in (english, bilingual):
+    for pattern, from_start in ((english, False), (bilingual, False), (reverse_english, True)):
         for match in pattern.finditer(text):
             name = match['abbr']
             if not re.search(r'[A-Z]{2}', name):
@@ -366,28 +403,40 @@ def definition_records(text, include_chinese=False):
                 continue
             word_matches = list(word_pattern.finditer(match['full']))
             words = [word[0] for word in word_matches]
-            target = re.sub(r'[^A-Za-z]', '', key(name)).casefold()
+            abbr_key = key(name)
+            has_digits = bool(re.search(r'\d', abbr_key))
+            target = re.sub(r'[^A-Za-z0-9]' if has_digits else r'[^A-Za-z]', '', abbr_key).casefold()
+            all_caps_abbr = abbr_key.isupper()
             expansion = None
-            for length in range(1, min(12, len(words)) + 1):
-                suffix = words[-length:]
+            expansion_span = None
+            indices = range(len(words)) if from_start else range(1, min(12, len(words)) + 1)
+            for length in indices:
+                if from_start:
+                    span_words = words[:length + 1]
+                    if len(span_words) > 12:
+                        break
+                    start_idx, end_idx = 0, length
+                else:
+                    span_words = words[-length:]
+                    start_idx, end_idx = len(words) - length, len(words) - 1
                 states = {''}
-                for word in suffix:
-                    parts = re.split(r'[-‐‑–]', word)
-                    choices = {word[0].casefold(), ''.join(part[0] for part in parts).casefold()}
-                    if word.casefold() in connectors:
-                        choices.add('')
-                    if not key(name).isupper():
-                        choices.update(word[:size].casefold() for size in range(2, min(3, len(parts[0])) + 1))
+                for word in span_words:
+                    choices = word_choices(word, all_caps_abbr)
                     states = {prefix + choice for prefix in states for choice in choices
                               if target.startswith(prefix + choice)}
                     if not states:
                         break
-                known_alias = words_of(' '.join(suffix)) in aliases.get(key(name), [])
+                known_alias = words_of(' '.join(span_words)) in aliases.get(abbr_key, [])
                 if target in states or known_alias:
-                    expansion = match['full'][word_matches[-length].start():word_matches[-1].end()].strip()
+                    full_offset = match.start('full')
+                    expansion = match['full'][word_matches[start_idx].start():word_matches[end_idx].end()].strip()
+                    expansion_span = (full_offset + word_matches[start_idx].start(),
+                                      full_offset + word_matches[end_idx].end())
                     break
+                if from_start:
+                    continue
             if expansion:
-                add(match, keep_suffix(match, expansion))
+                add(match, keep_suffix(match, expansion), expansion_span)
     if include_chinese:
         for match in re.finditer(r'(?P<full>[\u3400-\u9fff]{2,50})\s*[（(]\s*(?P<abbr>' + token + r')\s*[）)]', text):
             if re.search(r'[A-Z]{2}', match['abbr']):

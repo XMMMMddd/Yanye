@@ -15,7 +15,16 @@ import re
 import sys
 from collections import Counter
 
-DEFAULT_EXEMPT = ["BIC", "BIC'", "AIC", "AICC", "RMSE", "MSE", "MAE", "ROC", "AUC"]
+DEFAULT_EXEMPT = [
+    "BIC", "BIC'", "AIC", "AICC", "RMSE", "MSE", "MAE", "ROC", "AUC",
+    "ANOVA", "MANOVA", "ANCOVA", "MR-Egger",
+    "KB", "MB", "GB", "TB", "PB", "Hz", "kHz", "MHz", "GHz", "THz",
+    "kPa", "MPa", "GPa", "kW", "MW", "GW",
+    "DNA", "RNA", "cDNA", "mRNA", "tRNA", "rRNA", "siRNA", "miRNA", "lncRNA", "shRNA",
+    "DOI", "URL", "PDF", "HTML", "XML", "JSON", "CSV", "TSV", "UTF", "ASCII",
+    "ORCID", "ISBN", "ISSN", "UK", "US", "USA", "EU", "UN", "MSc", "BSc", "MD", "IID",
+    "II", "III", "VI", "VII", "VIII", "IX", "XI", "XII",
+]
 TOKEN_RE = re.compile(r"(?<![A-Za-z0-9])([A-Za-z][A-Za-z0-9]*(?:[-'’′][A-Za-z0-9]+)*['’′]?)(?![A-Za-z0-9])")
 COMMAND_RE = re.compile(r"\\([A-Za-z@]+)\*?")
 LITERAL_RE = re.compile(
@@ -33,6 +42,9 @@ DROP_COMMANDS = set(('label ref eqref pageref autoref nameref cref Cref vref '
                      'bibliography bibliographystyle addbibresource nocite bibitem '
                      'url path nolinkurl index glossary addcontentsline '
                      'title author date englishtitle enauthor ensupervisor '
+                     'affil affiliation altaffiliation institute address email ead '
+                     'corauth corauthref cortext orcid orcidlink thanks funding grant '
+                     'runningtitle shorttitle titlerunning authorrunning ccsdesc '
                      'keywords keywordsCN keywordsEN setcounter setlength '
                      'newcommand renewcommand providecommand NewDocumentCommand RenewDocumentCommand '
                      'DeclareMathOperator hypersetup').split())

@@ -16,7 +16,15 @@ from audit_source import (heading_spans, prose_source, abbreviation_tokens,
                           definition_records, report_payload, emit_report, source_scope, blank)
 
 
+DEFAULT_EXEMPT = {
+    'BIC', "BIC'", 'AIC', 'AICC', 'RMSE', 'MSE', 'MAE', 'ROC', 'AUC',
+    'ANOVA', 'MANOVA', 'ANCOVA', 'MR-Egger', 'DNA', 'RNA', 'UK', 'US', 'USA',
+    'II', 'III', 'VI', 'VII', 'VIII', 'IX', 'XI', 'XII',
+}
+
+
 def audit(raw, path, exempt=()):
+    exempt = set(exempt) | DEFAULT_EXEMPT
     headings = heading_spans(raw)
     body = prose_source(raw, path)
     main = re.search(r'(?m)^[ \t]*\\mainmatter\b', raw)
@@ -28,6 +36,11 @@ def audit(raw, path, exempt=()):
     findings, reference = [], []
     for heading in headings:
         for token in abbreviation_tokens(heading['title']):
+            if token == 'IV' and token not in definitions and re.search(
+                    r'(?:type|phase|stage|case|scenario|table|fig\.?|figure|section|sec\.?|'
+                    r'chapter|appendix|part|step|model|study|panel|cohort|class|group|grade)\s+IV\b',
+                    heading['title'], re.I):
+                continue
             pattern = re.compile(r'(?<![A-Za-z0-9])' + re.escape(token) + (r's?' if token.isupper() else '') + r'(?![A-Za-z0-9])')
             first = pattern.search(body)
             first_line = body.count('\n', 0, first.start()) + 1 if first else 0
@@ -45,6 +58,7 @@ def audit(raw, path, exempt=()):
             review = any(reason in reasons for reason in ('heading-first-use', 'heading-definition-late')) and token not in exempt
             row = {'kind': 'heading-abbreviation', 'line': heading['line'], 'endLine': heading['endLine'],
                    'text': heading['title'], 'token': token, 'flags': reasons,
+                   'message': f'标题中的缩写 `{token}` 在正文首次出现或定义晚于该标题。' if review else '',
                    'severity': 'review' if review else 'info',
                    'metrics': {'level': heading['level'], 'firstUsageLine': first_line,
                                'definitionLine': definition_line, 'exempt': token in exempt},

@@ -7,8 +7,8 @@
     <key>CFBundleName</key><string>砚页</string>
     <key>CFBundleDisplayName</key><string>砚页</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.7.0</string>
-    <key>CFBundleVersion</key><string>40</string>
+    <key>CFBundleShortVersionString</key><string>0.7.1</string>
+    <key>CFBundleVersion</key><string>41</string>
     <key>CFBundleDevelopmentRegion</key><string>zh-Hans</string>
     <key>CFBundleIconFile</key><string>YanYe</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>

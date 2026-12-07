@@ -33,7 +33,7 @@ import sys
 
 from audit_project import load_project
 
-from audit_source import prose_source, report_payload, source_scope
+from audit_source import is_latex, prose_source, report_payload, source_scope
 
 CITE = re.compile(
     r'\\(?:cite|citep|citet|citealp|citealt|citeauthor|citeyear|citeyearpar|'
@@ -184,6 +184,7 @@ def audit(raw: str, path: str, max_range: int = 50) -> dict:
                 findings.append({
                     'kind': 'missing-bibliography-entry', 'line': cited_lines[key], 'endLine': cited_lines[key],
                     'severity': 'review', 'token': key, 'text': key,
+                    'message': f'引用键 `{key}` 在 .bib 或 \\bibitem 中未找到对应条目。',
                     'flags': ['missing-entry'], 'metrics': {},
                 })
         for key, record in bibliography.items():
@@ -192,12 +193,14 @@ def audit(raw: str, path: str, max_range: int = 50) -> dict:
                     'kind': 'duplicate-bibliography-entry', 'line': cited_lines[key], 'endLine': cited_lines[key],
                     'severity': 'review', 'token': key,
                     'text': f"{key} ({record['file']}:{record['line']})",
+                    'message': f'文献键 `{key}` 在参考文献库中重复定义。',
                     'flags': ['duplicate-entry'],
                     'metrics': {'bibFile': record['file'], 'bibLine': record['line']},
                 })
-    # Bracketed numbers are only treated as citations when the document also
-    # cites literature; otherwise intervals such as `[1, 3]` would be findings.
-    if cited or bibliography:
+    # Bracketed numbers are only treated as citations when the document uses literal
+    # numeric brackets rather than LaTeX \cite{...} macros; otherwise intervals
+    # such as `[1, 3]` in a \cite-based LaTeX paper would be flagged falsely.
+    if (cited or bibliography) and not (is_latex(raw, path) and cited):
         highest = 0
         seen = set()
         for row in numeric_sequences(prose, max_range):
@@ -206,6 +209,7 @@ def audit(raw: str, path: str, max_range: int = 50) -> dict:
                 findings.append({
                     'kind': 'numeric-citation-order', 'line': row['line'], 'endLine': row['line'],
                     'severity': 'review', 'token': row['raw'], 'text': row['raw'],
+                    'message': f'数字引用 `{row["raw"]}` 首次出现顺序非升序，请核对排序或期刊格式。',
                     'flags': ['out-of-order'],
                     'metrics': {'citation': row['raw']},
                 })

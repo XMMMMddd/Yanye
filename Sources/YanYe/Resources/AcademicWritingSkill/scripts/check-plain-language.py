@@ -469,9 +469,12 @@ def audit(raw: str, path: str, skip_defensive=False, skip_contrast=False,
                 'awkward-expression': skip_awkward}
     # The prose mask retains offsets; an actual formula must end just before
     # the referring phrase. Ordinary back-references remain contextual checks.
+    notated = None
+    if INDIRECT_OPERAND.search(text) or '不等于' in text:
+        notated = notation_source(raw, path)
     formula_ends = set()
-    if not skip_awkward and INDIRECT_OPERAND.search(text):
-        formula_ends = {match.end() for match in MATH.finditer(notation_source(raw, path))}
+    if not skip_awkward and INDIRECT_OPERAND.search(text) and notated is not None:
+        formula_ends = {match.end() for match in MATH.finditer(notated)}
     sentences = [(a, b) for a, b in spans(text) if text[a:b].strip()]
     paragraph_starts = [0, *(m.end() for m in PARAGRAPH.finditer(text))]
     register_quotes = [match.span() for match in REGISTER_QUOTATIONS.finditer(text)] if not skip_awkward else []
@@ -486,6 +489,12 @@ def audit(raw: str, path: str, skip_defensive=False, skip_contrast=False,
                 for match in pattern.finditer(text, start, end):
                     if any(match.start() < b and a < match.end() for a, b, _ in found):
                         continue
+                    if kind == 'defensive-wording' and match[0] in {'并不等于', '不等于'}:
+                        before_raw = (notated or raw)[max(start, match.start() - 24):match.start()]
+                        after_raw = (notated or raw)[match.end():min(end, match.end() + 24)]
+                        if (re.search(r'(?:\$|\\\)|\d|零|常数)\s*$', before_raw)
+                                or re.match(r'^\s*(?:\$|\\\(|[+-]?\d|零|常数|null\b)', after_raw, re.I)):
+                            continue
                     found.append((match.start(), match.end(), kind))
         if not skip_awkward:
             match = OMITTED_STEP.match(text, start, end)

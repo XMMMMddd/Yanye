@@ -54,7 +54,7 @@ LABEL = re.compile(r'\\label\s*\{([^{}]+)\}')
 PAGE_BREAK_GAP = re.compile(r'(?:\s|\\(?:clearpage|newpage|pagebreak|FloatBarrier)\b(?:\s*\[[^\]]*\])?)*')
 HANDWRITTEN_EN = re.compile(
     rf'(?<![A-Za-z])(?P<kind>Figures?|Figs?\.?|Tables?|Tabs?\.?)(?![A-Za-z])\s*(?P<number>{NUMBER_SEQUENCE})', re.I)
-HANDWRITTEN_CN = re.compile(rf'(?P<kind>图|表)\s*(?P<number>{NUMBER_SEQUENCE})')
+HANDWRITTEN_CN = re.compile(rf'(?<![代表发表量列报时价课意企试蓝草截])(?P<kind>图|表)\s*(?P<number>{NUMBER_SEQUENCE})')
 
 
 def line_of(text: str, position: int) -> int:
@@ -133,6 +133,7 @@ def audit(raw: str, path: str) -> dict:
             findings.append({
                 'kind': 'duplicate-label', 'line': lines[1], 'endLine': lines[1],
                 'severity': 'review', 'token': name, 'text': name,
+                'message': f'标签 `{name}` 重复定义了 {len(lines)} 次。',
                 'flags': ['duplicate-label'], 'metrics': {'occurrences': len(lines)},
             })
     for float_row in floats:
@@ -141,6 +142,7 @@ def audit(raw: str, path: str) -> dict:
                 'kind': 'missing-caption', 'line': float_row['line'], 'endLine': float_row['endLine'],
                 'severity': 'review', 'token': float_row['kind'],
                 'text': ', '.join(float_row['labels']) or '',
+                'message': '浮动体环境缺少可识别的 \\caption 标题。',
                 'flags': ['no-caption'],
                 'metrics': {'floatKind': float_row['kind']},
             })
@@ -150,6 +152,7 @@ def audit(raw: str, path: str) -> dict:
                     'kind': f'uncited-{float_row["kind"]}',
                     'line': float_row['line'], 'endLine': float_row['endLine'],
                     'severity': 'review', 'token': label, 'text': float_row['text'],
+                    'message': f'标签 `{label}` 在正文中未被 \\ref 系列命令引用。',
                     'flags': ['no-reference'],
                     'metrics': {'label': label, 'floatKind': float_row['kind']},
                 })
@@ -159,6 +162,7 @@ def audit(raw: str, path: str) -> dict:
             findings.append({
                 'kind': 'undefined-reference', 'line': record['line'], 'endLine': record['line'],
                 'severity': 'review', 'token': target, 'text': target,
+                'message': f'引用目标 `{target}` 在当前检查范围内未找到对应 \\label。',
                 'flags': ['undefined-target'], 'metrics': {'target': target},
             })
 
@@ -168,6 +172,8 @@ def audit(raw: str, path: str) -> dict:
     for pattern, localized in ((HANDWRITTEN_EN, False), (HANDWRITTEN_CN, True)):
         for match in pattern.finditer(prose):
             prefix = match.group('kind')
+            if not re.fullmatch(r'[\s~]*', source[match.end('kind'):match.start('number')]):
+                continue
             kind = 'table' if prefix.lower().startswith('tab') or prefix == '表' else 'figure'
             if (kind == 'figure' and not has_figures) or (kind == 'table' and not has_tables):
                 continue
@@ -182,6 +188,7 @@ def audit(raw: str, path: str) -> dict:
                 'kind': f'handwritten-{kind}-reference', 'line': line, 'endLine': line,
                 'severity': 'review', 'token': match.group(0).strip(),
                 'text': snippet[:160],
+                'message': f'检测到手写编号「{match.group(0).strip()}」，建议改用 \\ref / \\autoref 自动引用。',
                 'flags': ['handwritten-number'],
                 'metrics': {'number': number, 'floatKind': kind, 'localized': localized},
             })

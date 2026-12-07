@@ -62,16 +62,37 @@ from audit_source import (
     source_scope,
 )
 
-DEFAULT_EXEMPT = ["BIC", "BIC'", "AIC", "AICC", "RMSE", "MSE", "MAE", "ROC", "AUC"]
+DEFAULT_EXEMPT = [
+    "BIC", "BIC'", "AIC", "AICC", "RMSE", "MSE", "MAE", "ROC", "AUC",
+    "ANOVA", "MANOVA", "ANCOVA", "MR-Egger",
+    "KB", "MB", "GB", "TB", "PB", "Hz", "kHz", "MHz", "GHz", "THz",
+    "kPa", "MPa", "GPa", "kW", "MW", "GW",
+    "DNA", "RNA", "cDNA", "mRNA", "tRNA", "rRNA", "siRNA", "miRNA", "lncRNA", "shRNA",
+    "DOI", "URL", "PDF", "HTML", "XML", "JSON", "CSV", "TSV", "UTF", "ASCII",
+    "ORCID", "ISBN", "ISSN", "UK", "US", "USA", "EU", "UN", "MSc", "BSc", "MD", "IID",
+]
+ROMAN_NUMERALS = {"II", "III", "VI", "VII", "VIII", "IX", "XI", "XII"}
+ROMAN_IV_CONTEXT = re.compile(
+    r'(?:type|phase|stage|case|scenario|table|fig\.?|figure|section|sec\.?|'
+    r'chapter|appendix|part|step|model|study|panel|cohort|class|group|grade|'
+    r'tier|level|wave|visit|chromosome|arm|factor|criterion|method)\s+$',
+    re.I,
+)
+ROMAN_IV_LIST = re.compile(r'(?:^|\b(?:I|II|III|V|VI)\s*(?:,|and|or|to|[-–—]+)\s*)$')
 
 TITLE_COMMAND = re.compile(r'\\title\s*(?:\[[^\]]*\]\s*)?\{')
 KEYWORD_COMMAND = re.compile(
     r'\\(?:keywords|keyword|keywordsCN|keywordsEN|Keywords|KeywordsCN|KeywordsEN)'
     r'\s*(?:\[[^\]]*\]\s*)?\{')
-KEYWORD_LINE = re.compile(r'(?m)^[ \t]*(?:Keywords?|KEYWORDS|关键词|关键字)\s*[:：]\s*([^\n]+)')
+KEYWORD_ENVIRONMENT = re.compile(
+    r'\\begin\s*\{(IEEEkeywords|keyword\*?|keywords\*?)\}(.*?)\\end\s*\{\1\}', re.S)
+KEYWORD_LINE = re.compile(
+    r'(?m)^[ \t]*(?:\\(?:textbf|emph|paragraph\*?|textit)\s*\{)?'
+    r'(?:Keywords?|KEYWORDS|关键词|关键字)\s*[:：]?\s*\}?[:：]?\s*([^\n]+)')
 ABSTRACT_ENVIRONMENT = re.compile(
-    r'\\begin\s*\{(abstract\*?|cnabstract|cabstract|abstractCN|enabstract|eabstract|abstractEN)\}'
+    r'\\begin\s*\{(abstract\*?|abstracts|summary|cnabstract|cabstract|abstractCN|enabstract|eabstract|abstractEN)\}'
     r'.*?\\end\s*\{\1\}', re.S)
+ABSTRACT_COMMAND = re.compile(r'\\abstract\s*\{')
 ABSTRACT_HEAD = re.compile(r'\\makeabstract(?:CN|EN)head\b')
 ABSTRACT_TITLES = {'摘要', '中文摘要', '英文摘要', 'abstract'}
 BOUNDARY = re.compile(
@@ -89,6 +110,18 @@ PROBLEMS = {
     'definition-reexpanded': 'the full form is written again after its abbreviation was defined',
     'definition-late': 'the abbreviation is defined only after the full form was used repeatedly',
     'full-form-unlinked': 'a possible full form and abbreviation coexist without a definition in this domain',
+}
+PROBLEMS_ZH = {
+    'title-abbreviation': '标题中出现了未展开的缩写',
+    'keyword-abbreviation': '关键词中出现了未展开的缩写',
+    'abstract-undefined': '摘要中使用了该缩写，但未在摘要内给出全称定义',
+    'abstract-before-definition': '摘要中先使用了缩写，后文才给出定义',
+    'body-before-definition': '正文中先使用了缩写，后文才给出定义',
+    'body-undefined': '正文中出现 3 次以上但未找到全称定义',
+    'chinese-definition-missing-english': '中文定义缺少英文全称',
+    'definition-reexpanded': '定义缩写后后文再次写出了全称',
+    'definition-late': '全称已多次出现后才在后文定义缩写',
+    'full-form-unlinked': '同域内并存全称与缩写，但未建立括号定义关联',
 }
 
 
@@ -129,6 +162,7 @@ def heading_title(raw: str, heading: dict) -> str:
 def abstract_spans(raw: str) -> list[tuple[int, int]]:
     """Every abstract environment, head macro region and abstract heading."""
     spans = [(match.start(), match.end()) for match in ABSTRACT_ENVIRONMENT.finditer(raw)]
+    spans.extend(argument_spans(raw, ABSTRACT_COMMAND))
     for match in ABSTRACT_HEAD.finditer(raw):
         boundary = BOUNDARY.search(raw, match.end())
         spans.append((match.end(), boundary.start() if boundary else len(raw)))
@@ -210,6 +244,9 @@ def definition_spans(text: str, definitions: dict[str, list[dict]]) -> list[tupl
     spans = []
     for records in definitions.values():
         for record in records:
+            if 'fullStart' in record and 'fullEnd' in record:
+                spans.append((record['fullStart'], record['fullEnd']))
+                continue
             end = record['start']
             window = max(0, end - len(record['full']) - 24)
             found = list(full_form_pattern(record['full']).finditer(text, window, end))
@@ -232,12 +269,59 @@ def reexpanded_lines(text: str, record: dict, spans: list[tuple[int, int]]) -> l
     return sorted(found)
 
 
-def token_positions(text: str, start: int = 0, end: int | None = None) -> dict[str, list[int]]:
+def is_roman_numeral_iv(text: str, start: int, end: int) -> bool:
+    before = text[max(0, start - 32):start]
+    if ROMAN_IV_CONTEXT.search(before) or ROMAN_IV_LIST.search(before):
+        return True
+    after = text[end:min(len(text), end + 20)]
+    return bool(re.match(r'\s*(?:,|and|or|[-–—]+)\s*(?:I|II|III|V|VI)\b', after))
+
+
+def token_positions(text: str, start: int = 0, end: int | None = None,
+                    defined_tokens: set[str] | None = None) -> dict[str, list[int]]:
     positions = {}
     for match in ABBREVIATION_TOKEN.finditer(text, start, len(text) if end is None else end):
-        if re.search(r'[A-Z]{2}', match[1]):
-            positions.setdefault(normalize(match[1]), []).append(match.start())
+        raw_token = match[1]
+        if not re.search(r'[A-Z]{2}', raw_token):
+            continue
+        norm = normalize(raw_token)
+        if norm in ROMAN_NUMERALS and (not defined_tokens or norm not in defined_tokens):
+            continue
+        if norm == 'IV' and (not defined_tokens or norm not in defined_tokens) and is_roman_numeral_iv(text, match.start(), match.end()):
+            continue
+        positions.setdefault(norm, []).append(match.start())
     return positions
+
+
+def compound_parts_defined(token: str, defined: set[str], exempt: set[str]) -> bool:
+    """True if a hyphenated token combines only defined/exempt acronyms and ordinary words."""
+    if '-' not in token:
+        return False
+    parts = [part for part in token.split('-') if part]
+    if len(parts) < 2:
+        return False
+    has_defined = False
+    for part in parts:
+        if not re.search(r'[A-Z]{2}', part):
+            continue
+        norm = normalize(part)
+        if norm in defined:
+            has_defined = True
+        elif norm in exempt:
+            continue
+        else:
+            return False
+    return has_defined
+
+
+def line_excerpt(raw: str, line: int, token: str) -> str:
+    if line <= 0:
+        return token
+    lines = raw.splitlines()
+    if line > len(lines):
+        return token
+    snippet = re.sub(r'\s+', ' ', lines[line - 1]).strip()
+    return f'{token}: {snippet[:140]}' if snippet else token
 
 
 def audit(raw: str, path: str, exempt: set[str], glossary=()) -> dict:
@@ -245,6 +329,7 @@ def audit(raw: str, path: str, exempt: set[str], glossary=()) -> dict:
     zones: list[tuple[int, int, str]] = []
     title_spans = argument_spans(raw, TITLE_COMMAND)
     keyword_spans = argument_spans(raw, KEYWORD_COMMAND)
+    keyword_spans += [(match.start(2), match.end(2)) for match in KEYWORD_ENVIRONMENT.finditer(raw)]
     if not title_spans:
         for heading in heading_spans(raw):
             if heading['level'] == 1:
@@ -268,25 +353,36 @@ def audit(raw: str, path: str, exempt: set[str], glossary=()) -> dict:
     def in_spans(position: int, spans: list[tuple[int, int]]) -> bool:
         return any(start <= position < end for start, end in spans)
 
-    body_tokens = token_positions(body)
-    title_tokens, keyword_tokens = {}, {}
-    for spans, target in ((title_spans, title_tokens), (keyword_spans, keyword_tokens)):
-        for start, end in spans:
-            for token, positions in token_positions(raw, start, end).items():
-                target.setdefault(token, []).extend(positions)
-
     definitions: dict[str, list[dict]] = {}
     for abbreviation, records in definition_records(body, include_chinese=True).items():
         key = normalize(abbreviation)
         definitions.setdefault(key, []).extend(records)
     for records in definitions.values():
         records.sort(key=lambda record: record['start'])
+    defined_tokens = set(definitions)
+
+    body_tokens = token_positions(body, defined_tokens=defined_tokens)
+    title_tokens, keyword_tokens = {}, {}
+    for spans, target in ((title_spans, title_tokens), (keyword_spans, keyword_tokens)):
+        for start, end in spans:
+            for token, positions in token_positions(raw, start, end, defined_tokens=defined_tokens).items():
+                target.setdefault(token, []).extend(positions)
+
     spans = definition_spans(body, definitions)
 
     tokens = set(body_tokens) | set(title_tokens) | set(keyword_tokens)
     tokens |= set(definitions)
     tokens -= exempt
     possible_forms = full_form_index(tokens, glossary)
+
+    abstract_defined_tokens = {
+        tok for tok, recs in definitions.items()
+        if any(zone_at(r['start']) == 'abstract' for r in recs)
+    }
+    body_defined_tokens = {
+        tok for tok, recs in definitions.items()
+        if any(zone_at(r['start']) == 'body' for r in recs)
+    }
 
     findings, reference = [], []
     for token in sorted(tokens):
@@ -312,8 +408,9 @@ def audit(raw: str, path: str, exempt: set[str], glossary=()) -> dict:
                        and not in_spans(record['start'], title_spans)
                        and not in_spans(record['start'], keyword_spans)]
             if not defined:
-                if 'abstract-undefined' not in problems:
-                    problems.append('abstract-undefined')
+                if not compound_parts_defined(token, abstract_defined_tokens, exempt):
+                    if 'abstract-undefined' not in problems:
+                        problems.append('abstract-undefined')
             elif min(inside) < min(record['start'] for record in defined):
                 if 'abstract-before-definition' not in problems:
                     problems.append('abstract-before-definition')
@@ -324,7 +421,7 @@ def audit(raw: str, path: str, exempt: set[str], glossary=()) -> dict:
         # fabricated definition. Even one RCT matters when 随机对照试验 is
         # written elsewhere in this same domain without linking the names.
         forms = []
-        if body_positions and not body_definitions:
+        if body_positions and not body_definitions and not compound_parts_defined(token, body_defined_tokens, exempt):
             candidates = possible_forms.get(token, []) + [record['full'] for record in token_definitions]
             possible_matches = []
             for full in dict.fromkeys(candidates):
@@ -366,7 +463,7 @@ def audit(raw: str, path: str, exempt: set[str], glossary=()) -> dict:
             if min(body_positions) < min(record['start'] for record in body_definitions):
                 problems.append('body-before-definition')
         elif body_positions and not body_definitions:
-            if len(body_positions) >= 3 and not forms:
+            if len(body_positions) >= 3 and not forms and not compound_parts_defined(token, body_defined_tokens, exempt):
                 problems.append('body-undefined')
 
         chinese = [record for record in token_definitions
@@ -380,12 +477,17 @@ def audit(raw: str, path: str, exempt: set[str], glossary=()) -> dict:
         first_line = line_of(raw, first) if first is not None else 0
         definition = token_definitions[0] if token_definitions else None
         status = 'review' if problems else ('undefined' if not token_definitions else 'ok')
+        summary_text = definition['full'] if definition else ' / '.join(form['form'] for form in forms)
+        if not summary_text:
+            summary_text = line_excerpt(raw, first_line, token)
+        message = '；'.join(PROBLEMS_ZH[flag] for flag in problems) if problems else ''
         row = {
             'kind': 'abbreviation-first-use',
             'line': first_line,
             'endLine': first_line,
             'token': token,
-            'text': definition['full'] if definition else ' / '.join(form['form'] for form in forms),
+            'text': summary_text,
+            'message': message,
             'flags': problems,
             'status': status,
             'severity': 'review' if status == 'review' else 'info',

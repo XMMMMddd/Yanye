@@ -77,8 +77,9 @@ HARD_BREAK = "\u2029"
 # a real break.
 ABBREV = {
     "e.g", "i.e", "etc", "vs", "cf", "fig", "figs", "eq", "eqs", "no", "nos",
-    "dr", "prof", "mr", "mrs", "ms", "al", "approx", "resp", "sect",
+    "dr", "prof", "mr", "mrs", "ms", "al", "approx", "resp", "sect", "sec", "secs",
     "tab", "tabs", "ref", "refs", "ch", "chaps", "vol", "vols", "ed", "eds",
+    "app", "thm", "lem", "prop", "cor", "def", "alg", "supp",
 }
 
 
