@@ -38,6 +38,7 @@
 
 - `SourceInputController` 询问输入规则得到替换范围、内容和光标目标，统一经 `ManuscriptTextView.replace` 写入 NSTextStorage，接入当前 `WorkspaceBuffer` 的原生撤销。AI 改稿走 `Workspace.applyBridgeEdit` 和同一替换入口。使用 `NSRange` 和 UTF-16 与 AppKit 交互，检查中文、组合字符、CRLF、空行、文末、多选和输入法标记文本。
 - `SourceEditor.Coordinator` 用 `editorRevision` 区分视图定位和缓冲区切换，用 `textRevision`、`textGeneration` 核对文本版本及异步结果。长文档优先处理可见范围，诊断、项目索引和部分公式解析走延迟或后台任务。切换文件和重载时同步选区、折叠、书签和滚动位置。添加操作时验证真实按键、撤销/重做及换文件后的表现。
+- 上下方向键和翻页沿用 TextKit 的视觉行导航。落在自动换行行尾的空格后时，`ManuscriptTextView` 在 AppKit 提交选区时把光标移到尾随空格之前，使连续移动还能回到原先的横向列。测试用长行、短软换行、长行构成的文稿驱动上下键，检查行尾和恢复列位置。
 - `SourceBrackets.swift` 复用 `TeXMathMap` 中已屏蔽注释和逐字内容的源码，按 UTF-16 位置为每一代 LaTeX 缓冲区建立括号索引。花括号、方括号、圆括号及 LaTeX 数学定界符按嵌套层级循环着色。单击或单独选中括号、将光标移至括号旁时，`SourceBracketLayoutManager` 依据源稿字形基线绘制配对底色和轮廓，保留原生选区、折叠与排版。长文稿在后台建立索引，着色范围随视口更新。
 - 行内和陈列公式的源码通过 `SourceEditor.Coordinator` 按 `TeXMathMap` 的正文范围着色。变量、数字、LaTeX 命令、运算符和标点使用 `PaperPalette` 的浅深色配色，括号与注释的样式优先。颜色通过 TextKit 临时属性绘制。
 - 左侧大纲显示 `\section`、`\subsection`、`\subsubsection` 及其星号形式。有 `\begin{document}` 时从正文开始识别，无正文起点的子文件从文件开头识别。章节扫描跳过注释、逐字内容和宏定义，编辑器折叠与 AI 上下文仍使用完整的正文标题列表。
@@ -139,7 +140,7 @@ du -sk 'dist/砚页.app'
 
 AI 写作回归使用真实 `ManuscriptWindow` 和可控的模型回复，覆盖右键、跨文件写回、等待期间移动锚点、撤销以及过期建议。双外观核验可运行 `YANYE_AI_SCREENSHOTS="$(mktemp -d)" bash Tests/run-ai-writing.sh`，检查正文行旁标记、原位指令、润色差异和泰勒公式。联网验证用「Magpie 连接」配置模型，以临时文稿检查润色、积分、解方程和泰勒展开。
 
-2026-12-10 的 Liquid Glass 重构在 macOS 27.3 完成浅色、深色共 26 张 Retina 窗口截图的核验，构建与签名检查通过。九个测试脚本中八个通过。`Tests/CaretAnimation.swift` 的 `moveUp` 软换行选区亲和度断言用重构前的光标实现也能复现。macOS 14–15 的回退样式尚未在对应系统上实测。
+2026-12-10 的 Liquid Glass 重构在 macOS 27.3 完成浅色、深色共 26 张 Retina 窗口截图的核验，构建与签名检查通过。macOS 14–15 的回退样式尚未在对应系统上实测。
 
 工作区分栏回归使用真实 `ManuscriptWindow`，覆盖审阅栏、大纲、PDF 和 Git 差异往返、快速反向切换、窄窗临时扩宽、手动缩放与适合宽度。解锁桌面并关闭「减弱动态效果」后运行 `YANYE_TEST_PANE_MOTION=1 bash Tests/run-pdf-sync.sh`，测试会将窗口置于前台，断言审阅栏开关时分隔线经过多个中间位置且单次移动没有反向，并检查大纲开关时长文稿的滚动滑块在换行期间保持稳定、随后平滑归位。视觉验收还应查看过渡中的画面和最终画面，尤其是空白 PDF 页和未保存文稿。
 

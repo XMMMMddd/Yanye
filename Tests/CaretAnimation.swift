@@ -175,24 +175,42 @@ import QuartzCore
         precondition(editor.selectedRange().location == firstLineEnd - 1 && editor.selectionAffinity == .downstream,
                      "Expected caret tight before soft-wrap space, got \(editor.selectedRange().location) vs \(firstLineEnd - 1)")
 
-        let secondLineText = "non-high-density lipoprotein cholesterol at both " + String(repeating: "x", count: 60) + "\n"
-        editor.replace(NSRange(location: 0, length: editor.textStorage!.length), with: secondLineText)
-        var upperRange = NSRange()
-        _ = manager.lineFragmentRect(forGlyphAt: 0, effectiveRange: &upperRange)
-        let upperEnd = manager.characterIndexForGlyph(at: NSMaxRange(upperRange) - 1) + 1
-        let upperNS = editor.string as NSString
-        precondition(upperEnd < upperNS.length && upperNS.character(at: upperEnd - 1) == 32,
-                     "Expected wrapped upper line ending in space")
-        var secondRange = NSRange()
-        _ = manager.lineFragmentRect(forGlyphAt: NSMaxRange(upperRange), effectiveRange: &secondRange)
-        let secondEnd = manager.characterIndexForGlyph(at: NSMaxRange(secondRange) - 1)
-        editor.setSelectedRange(NSRange(location: secondEnd, length: 0))
-        editor.moveUp(nil)
-        precondition(editor.selectedRange().location == upperEnd - 1 && editor.selectionAffinity == .downstream,
-                     "Expected moveUp to snap before soft-wrap space, got \(editor.selectedRange().location) vs \(upperEnd - 1)")
+        let longWord = String(repeating: "x", count: 200)
+        editor.replace(NSRange(location: 0, length: editor.textStorage!.length), with: longWord)
+        var fullRow = NSRange()
+        _ = manager.lineFragmentRect(forGlyphAt: 0, effectiveRange: &fullRow)
+        let columnCount = fullRow.length
+        precondition(columnCount > 12 && columnCount < longWord.count, "Expected the long word to fill several rows")
+        let wide = String(longWord.prefix(columnCount))
+        let middle = "tiny "
+        let threeRows = wide + " " + middle + wide + "\n"
+        editor.replace(NSRange(location: 0, length: editor.textStorage!.length), with: threeRows)
+        let middleStart = wide.count + 1
+        let middleEnd = middleStart + middle.count - 1
+        let thirdStart = middleEnd + 1
+        var middleRow = NSRange()
+        _ = manager.lineFragmentRect(forGlyphAt: middleStart, effectiveRange: &middleRow)
+        precondition(middleRow == NSRange(location: middleStart, length: middle.count),
+                     "Expected a short soft-wrapped row between two full rows")
 
-        let lineCap = secondRange.length
-        let hyphenText = String(repeating: "a", count: max(1, lineCap - 10)) + " exposure-outcome pairs\n"
+        let column = columnCount - 2
+        editor.setSelectedRange(NSRange(location: thirdStart + column, length: 0))
+        press("\u{F700}", keyCode: 126)
+        precondition(editor.selectedRange().location == middleEnd && editor.selectionAffinity == .downstream,
+                     "Expected up arrow to land before the space at the soft wrap")
+        press("\u{F700}", keyCode: 126, repeating: true)
+        precondition(editor.selectedRange().location == column, "Expected held up arrow to recover the original column")
+        press("\u{F701}", keyCode: 125)
+        precondition(editor.selectedRange().location == middleEnd && editor.selectionAffinity == .downstream,
+                     "Expected down arrow to land before the space at the soft wrap")
+        press("\u{F701}", keyCode: 125, repeating: true)
+        precondition(editor.selectedRange().location == thirdStart + column,
+                     "Expected held down arrow to recover the original column")
+        editor.setSelectedRange(NSRange(location: middleStart + 2, length: 0))
+        press("\u{F700}", keyCode: 126)
+        precondition(editor.selectedRange().location == 2, "Expected normal movement at a column inside the destination row")
+
+        let hyphenText = String(repeating: "a", count: columnCount - " exposure-".count) + " exposure-outcome pairs\n"
         editor.replace(NSRange(location: 0, length: editor.textStorage!.length), with: hyphenText)
         let dashLoc = (editor.string as NSString).range(of: "-").location
         let dashLine = manager.lineFragmentRect(forGlyphAt: manager.glyphIndexForCharacter(at: dashLoc), effectiveRange: nil)

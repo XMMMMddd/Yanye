@@ -24,6 +24,7 @@ final class ManuscriptTextView: NSTextView {
     private var windowKeyObservers: [NSObjectProtocol] = []
     private var bookmarkJumpOffset: Int?
     private var bookmarkJumpLayer: CALayer?
+    private var snapsVerticalSelection = false
 
     var lineNumbers: SourceLineNumbers? { enclosingScrollView?.verticalRulerView as? SourceLineNumbers }
 
@@ -298,23 +299,37 @@ final class ManuscriptTextView: NSTextView {
     }
 
     override func moveUp(_ sender: Any?) {
-        super.moveUp(sender)
-        snapBeforeSoftWrapSpace()
+        snapDuringVerticalNavigation { super.moveUp(sender) }
     }
 
     override func moveDown(_ sender: Any?) {
-        super.moveDown(sender)
-        snapBeforeSoftWrapSpace()
+        snapDuringVerticalNavigation { super.moveDown(sender) }
     }
 
     override func pageUp(_ sender: Any?) {
-        super.pageUp(sender)
-        snapBeforeSoftWrapSpace()
+        snapDuringVerticalNavigation { super.pageUp(sender) }
     }
 
     override func pageDown(_ sender: Any?) {
-        super.pageDown(sender)
-        snapBeforeSoftWrapSpace()
+        snapDuringVerticalNavigation { super.pageDown(sender) }
+    }
+
+    private func snapDuringVerticalNavigation(_ move: () -> Void) {
+        let previous = snapsVerticalSelection
+        snapsVerticalSelection = true
+        defer { snapsVerticalSelection = previous }
+        move()
+    }
+
+    override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        // Adjust AppKit's proposed range before it stores the preferred column for the next vertical move.
+        if snapsVerticalSelection, !stillSelecting, ranges.count == 1,
+           let target = softWrapSpaceStart(for: ranges[0].rangeValue, affinity: affinity) {
+            super.setSelectedRanges([NSValue(range: NSRange(location: target, length: 0))],
+                                    affinity: .downstream, stillSelecting: false)
+        } else {
+            super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        }
     }
 
     override func moveToEndOfLine(_ sender: Any?) {
@@ -328,25 +343,36 @@ final class ManuscriptTextView: NSTextView {
     }
 
     private func snapBeforeSoftWrapSpace(at point: NSPoint? = nil) {
-        let selection = selectedRange()
-        guard selection.length == 0, selectionAffinity == .upstream,
-              let layout = layoutManager, let source = textStorage?.mutableString else { return }
-        var target = selection.location
-        guard target > 0, target <= source.length else { return }
-        let lineGlyph = layout.glyphIndexForCharacter(at: target - 1)
-        guard layout.isValidGlyphIndex(lineGlyph) else { return }
+        guard selectedRanges.count == 1,
+              let target = softWrapSpaceStart(for: selectedRange(), affinity: selectionAffinity, at: point) else { return }
+        setSelectedRange(NSRange(location: target, length: 0), affinity: .downstream, stillSelecting: false)
+    }
+
+    private func softWrapSpaceStart(for selection: NSRange, affinity: NSSelectionAffinity,
+                                    at point: NSPoint? = nil) -> Int? {
+        guard selection.length == 0, affinity == .upstream, !hasMarkedText(),
+              let layout = layoutManager, let source = textStorage?.mutableString else { return nil }
+        let end = selection.location
+        guard end > 0, end < source.length, source.character(at: end - 1) == 32,
+              source.rangeOfCharacter(from: .newlines, range: NSRange(location: end, length: 1)).location == NSNotFound
+        else { return nil }
+        let lineGlyph = layout.glyphIndexForCharacter(at: end - 1)
+        let nextGlyph = layout.glyphIndexForCharacter(at: end)
+        guard layout.isValidGlyphIndex(lineGlyph), layout.isValidGlyphIndex(nextGlyph) else { return nil }
         var glyphRange = NSRange()
         let lineRect = layout.lineFragmentRect(forGlyphAt: lineGlyph, effectiveRange: &glyphRange)
-        let lineStart = layout.characterIndexForGlyph(at: glyphRange.location)
+        let nextLine = layout.lineFragmentRect(forGlyphAt: nextGlyph, effectiveRange: nil)
+        guard nextLine.minY > lineRect.minY else { return nil }
         if let point {
             let yInContainer = point.y - textContainerOrigin.y
-            guard lineRect.minY <= yInContainer, yInContainer <= lineRect.maxY else { return }
+            guard lineRect.minY <= yInContainer, yInContainer <= lineRect.maxY else { return nil }
         }
+        let lineStart = layout.characterIndexForGlyph(at: glyphRange.location)
+        var target = end - 1
         while target > lineStart, source.character(at: target - 1) == 32 {
             target -= 1
         }
-        guard target < selection.location else { return }
-        setSelectedRange(NSRange(location: target, length: 0), affinity: .downstream, stillSelecting: false)
+        return target
     }
 
     override func moveRight(_ sender: Any?) {
