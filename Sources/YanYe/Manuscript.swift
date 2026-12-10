@@ -1,7 +1,7 @@
 import Foundation
 
 struct ManuscriptHeading: Identifiable {
-    enum Level: Int {
+    enum Level: Int, Codable {
         case abstract, part, chapter, section, subsection, subsubsection, paragraph, subparagraph
 
         init?(command: String) {
@@ -26,7 +26,7 @@ struct ManuscriptHeading: Identifiable {
 }
 
 struct ManuscriptOutline {
-    struct Component: Hashable {
+    struct Component: Hashable, Codable {
         let level: ManuscriptHeading.Level
         let title: String
         var occurrence = 0
@@ -62,7 +62,7 @@ struct ManuscriptOutline {
             occurrences[base] = occurrence + 1
             let key = parent + [Component(level: heading.level, title: heading.title, occurrence: occurrence)]
             rows.append(Row(heading: heading, id: key, index: index, end: index + 1))
-            if heading.level != .abstract { ancestors.append(index) }
+            ancestors.append(index)
         }
         for branch in ancestors { rows[branch].end = rows.count }
         self.rows = rows
@@ -86,7 +86,7 @@ struct Manuscript {
     let words: Int
 
     private static let tokens = try! NSRegularExpression(
-        pattern: #"\\\\|\\%|%[^\r\n]*|\\(?:begin|end)\{(?:abstract|document)\}|\\(?:part|chapter|section|subsection|subsubsection|paragraph|subparagraph)\*?(?:\[[^\]]*\])?\s*\{"#
+        pattern: #"\\\\|\\(begin|end)\s*\{(abstract|document)\}|\\(part|chapter|section|subsection|subsubsection|paragraph|subparagraph)\*?\s*(?:\[[^\]]*\]\s*)?\{"#
     )
     private static let markup = try! NSRegularExpression(
         pattern: #"\\(?:documentclass|usepackage|label|ref|eqref|cite\w*|begin|end)\*?(?:\[[^\]]*\])?\{[^{}]*\}|\\[a-zA-Z@]+\*?|\\[^\s]|\$[^$]*\$"#
@@ -95,70 +95,72 @@ struct Manuscript {
     init(_ text: String, countWords: Bool = true) {
         let source = text as NSString
         let whole = NSRange(location: 0, length: source.length)
+        let (code, ignoredRanges) = TeXStructure.maskedSource(text)
+        let masked = code as NSString
+        var definitions = PreviewMacroSource.definitionRanges(in: code).makeIterator()
+        var definition = definitions.next()
         var headings: [ManuscriptHeading] = []
         var bodyStart: Int?
-        var bodyEnd = source.length
-        var comments: [NSRange] = []
-        Self.tokens.enumerateMatches(in: text, range: whole) { match, _, _ in
-            guard let range = match?.range else { return }
-            let token = source.substring(with: range)
-            switch token {
-            case _ where token.hasPrefix("%"): comments.append(range)
-            case "\\begin{document}": bodyStart = NSMaxRange(range)
-            case "\\end{document}": bodyEnd = range.location
-            case "\\begin{abstract}":
-                let body = NSRange(location: NSMaxRange(range), length: source.length - NSMaxRange(range))
-                let first = source.rangeOfCharacter(from: CharacterSet.whitespacesAndNewlines.inverted, options: [], range: body)
-                headings.append(ManuscriptHeading(title: "摘要", level: .abstract, offset: range.location, contentRange: first))
-            case "\\end{abstract}": break
-            case "\\\\", "\\%": break
-            default:
-                let command = String(token.dropFirst().prefix { $0.isLetter })
-                guard let level = ManuscriptHeading.Level(command: command),
-                      let content = Self.bracedRange(in: source, start: NSMaxRange(range)) else { return }
-                let title = source.substring(with: content)
-                    .replacingOccurrences(of: #"\\[A-Za-z]+|[{}]"#, with: "", options: .regularExpression)
-                    .split(whereSeparator: \.isWhitespace).joined(separator: " ")
-                guard !title.isEmpty else { return }
-                headings.append(ManuscriptHeading(title: title, level: level, offset: range.location, contentRange: content))
+        var bodyEnd: Int?
+        var titleEnd = 0
+        Self.tokens.enumerateMatches(in: code, range: whole) { match, _, _ in
+            guard let match, match.range.location >= titleEnd else { return }
+            let offset = match.range.location
+            while let range = definition, NSMaxRange(range) <= offset { definition = definitions.next() }
+            if let definition, NSLocationInRange(offset, definition) { return }
+
+            if match.range(at: 1).location != NSNotFound {
+                let opening = masked.substring(with: match.range(at: 1)) == "begin"
+                let environment = masked.substring(with: match.range(at: 2))
+                if environment == "document" {
+                    if opening, bodyStart == nil {
+                        bodyStart = NSMaxRange(match.range)
+                        bodyEnd = nil
+                    } else if !opening, bodyEnd == nil {
+                        bodyEnd = offset
+                    }
+                } else if opening {
+                    let start = NSMaxRange(match.range)
+                    let body = NSRange(location: start, length: source.length - start)
+                    let first = source.rangeOfCharacter(from: CharacterSet.whitespacesAndNewlines.inverted, options: [], range: body)
+                    headings.append(ManuscriptHeading(title: "摘要", level: .abstract, offset: offset, contentRange: first))
+                }
+                return
             }
+
+            let command = match.range(at: 3)
+            let start = NSMaxRange(match.range)
+            guard command.location != NSNotFound,
+                  let level = ManuscriptHeading.Level(command: masked.substring(with: command)),
+                  let end = PreviewMacroSource.closingBrace(in: masked, bodyStart: start) else { return }
+            titleEnd = end + 1
+            let content = NSRange(location: start, length: end - start)
+            let title = masked.substring(with: content)
+                .replacingOccurrences(of: #"\\[A-Za-z]+|[{}]"#, with: "", options: .regularExpression)
+                .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            guard !title.isEmpty else { return }
+            headings.append(ManuscriptHeading(title: title, level: level, offset: offset, contentRange: content))
         }
-        self.headings = headings
-        outline = ManuscriptOutline(headings)
+        let start = bodyStart ?? 0
+        let end = bodyEnd ?? source.length
+        self.headings = headings.filter { $0.offset >= start && $0.offset < end }
+        outline = ManuscriptOutline(self.headings.filter {
+            [.section, .subsection, .subsubsection].contains($0.level)
+        })
         guard countWords else {
             words = 0
             return
         }
         let content = NSMutableString(string: text)
-        for comment in comments.reversed() {
+        for comment in ignoredRanges where source.character(at: comment.location) == 37 {
             content.replaceCharacters(in: comment, with: String(repeating: " ", count: comment.length))
         }
-        let start = bodyStart ?? 0
-        let body = content.substring(with: NSRange(location: start, length: max(0, bodyEnd - start)))
+        let body = content.substring(with: NSRange(location: start, length: end - start))
         let cleaned = Self.markup.stringByReplacingMatches(in: body, range: NSRange(location: 0, length: (body as NSString).length), withTemplate: " ")
         var count = 0
         cleaned.enumerateSubstrings(in: cleaned.startIndex..<cleaned.endIndex, options: [.byWords, .localized]) { _, _, _, _ in
             count += 1
         }
         words = count
-    }
-
-    private static func bracedRange(in source: NSString, start: Int) -> NSRange? {
-        var depth = 1
-        var index = start
-        while index < source.length {
-            switch source.character(at: index) {
-            case 92: index += 1
-            case 123: depth += 1
-            case 125:
-                depth -= 1
-                if depth == 0 {
-                    return NSRange(location: start, length: index - start)
-                }
-            default: break
-            }
-            index += 1
-        }
-        return nil
     }
 }

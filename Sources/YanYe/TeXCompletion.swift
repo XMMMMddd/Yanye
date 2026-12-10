@@ -6,13 +6,16 @@ struct TeXSuggestion: Hashable {
     let syntax: String
     let snippet: String
     let symbol: String
+    let argumentCount: Int?
 
-    init(_ name: String, _ detail: String, syntax: String? = nil, snippet: String? = nil, symbol: String = "function") {
+    init(_ name: String, _ detail: String, syntax: String? = nil, snippet: String? = nil, symbol: String = "function",
+         argumentCount: Int? = nil) {
         self.name = name
         self.detail = detail
         self.syntax = syntax ?? name
         self.snippet = snippet ?? name
         self.symbol = symbol
+        self.argumentCount = argumentCount
     }
 }
 
@@ -190,7 +193,8 @@ struct TeXIndex {
     private mutating func addCommand(_ name: String, arguments: Int, file: String) {
         let slots = (0..<min(arguments, 9)).map { "{$\($0 + 1)}" }.joined()
         let syntax = name + (0..<min(arguments, 9)).map { "{参数 \($0 + 1)}" }.joined()
-        commands[name] = TeXSuggestion(name, "项目命令 · \(file)", syntax: syntax, snippet: name + slots)
+        commands[name] = TeXSuggestion(name, "项目命令 · \(file)", syntax: syntax, snippet: name + slots,
+                                      argumentCount: min(arguments, 9))
     }
 }
 
@@ -287,6 +291,10 @@ enum TeXCompletion {
     static func help(for token: String, index: TeXIndex) -> TeXSuggestion? {
         if let command = index.commands[token] ?? commands[token] { return command }
         return environments[token]
+    }
+
+    static func argumentCount(for token: String) -> Int? {
+        commands[token]?.argumentCount
     }
 
     private static func suffixLength(_ source: NSString, from start: Int, stop: (CharacterSet) -> Bool) -> Int {
@@ -456,7 +464,7 @@ enum TeXCompletion {
             let command = "\\" + name
             let syntax = command + arguments.map { "{\($0)}" }.joined()
             let insertion = command + arguments.indices.map { "{$\($0 + 1)}" }.joined()
-            return (command, TeXSuggestion(command, detail, syntax: syntax, snippet: insertion))
+            return (command, TeXSuggestion(command, detail, syntax: syntax, snippet: insertion, argumentCount: arguments.count))
         })
         for name in ["begin", "end"] {
             let command = "\\" + name

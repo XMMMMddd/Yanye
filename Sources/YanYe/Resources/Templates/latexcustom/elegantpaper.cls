@@ -2,9 +2,17 @@
 % Homepage: https://ddswhu.me/
 % Email: elegantlatex2e@gmail.com
 % Lastest Version: https://github.com/ElegantLaTeX/ElegantPaper
+%
+% Modified ElegantPaper v0.10 distributed with the latexcustom template.
+% Original source: https://github.com/ElegantLaTeX/ElegantPaper/tree/v0.10
+% License: ElegantPaper.LICENSE.txt (LPPL 1.3c).
+% The template adds a Mocha theme for the page, links, title, code listings,
+% Latin and CJK fonts, and math glyphs. It removes indentfirst, adjusts the
+% Chinese italic fallback, and uses references.bib in citation order instead
+% of the upstream bibliography file and custom bibliography heading.
 
 % --- Class structure: identification part
-\ProvidesClass{elegantpaper}[2022/04/09 v0.10 ElegantLaTeX Paper class]
+\ProvidesClass{elegantpaper}[2022/04/09 v0.10 ElegantPaper modified for latexcustom]
 \NeedsTeXFormat{LaTeX2e} 
 
 %%%

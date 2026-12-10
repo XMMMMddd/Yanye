@@ -91,6 +91,27 @@ final class InlineMath {
         if let editor { editor.folding.setFormulas([], in: editor) }
     }
 
+    func stopPreviewAnimations() {
+        for view in views.values { view.layer?.removeAnimation(forKey: CALayer.editorOpacityAnimationKey) }
+    }
+
+    func syncEditingPlacement() {
+        guard !updating, let editor, let layout = editor.layoutManager, let length = editor.textStorage?.length else { return }
+        let caret = editor.selectedRange().location
+        guard let formula = editor.folding.formulas.first(where: {
+            $0.showsSource && $0.range.location <= caret && caret <= NSMaxRange($0.range)
+        }), formula.anchor < length else { return }
+        let position = formula.range.location
+        let previews: [NSView?] = [views[position], snapshotViews[position]]
+        guard let view = previews.compactMap({ $0 }).first(where: { !$0.isHidden }) else { return }
+
+        // TextKit has already shifted the source anchor. Move the visible preview before the new parse arrives.
+        updating = true
+        defer { updating = false }
+        let frame = previewFrame(for: formula, in: editor, layout: layout)
+        if view.frame != frame { view.frame = frame }
+    }
+
     static func standaloneRange(_ region: TeXMathRegion, in source: NSString) -> NSRange? {
         guard region.isDisplay, let closing = region.closing else { return nil }
         let startLine = source.lineRange(for: NSRange(location: region.opening.location, length: 0))
@@ -143,7 +164,7 @@ final class InlineMath {
                 var scanned: [BlockSpec] = []
                 for region in map.regions {
                     guard let closing = region.closing, let block = Self.standaloneRange(region, in: source), block.length > 0,
-                          !editor.folding.isFolded(at: block.location) else { continue }
+                          !editor.folding.overlapsFold(block) else { continue }
                     let expression = region.expression(in: map.code).trimmingCharacters(in: .whitespacesAndNewlines)
                     guard expression.utf16.count <= 12_000 else { continue }
                     // The closing line's newline reserves a preview row. At EOF use the last source character.
@@ -245,6 +266,7 @@ final class InlineMath {
                     }
                     self.layout()
                     if let view, size != nil, points > 0 {
+                        let dark = view.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
                         self.captureSnapshot(of: view, formula: formula, dark: dark, fontSize: points)
                     }
                 }
@@ -344,12 +366,9 @@ final class InlineMath {
         for position in activeSnaps {
             snapshotViews.removeValue(forKey: position)?.removeFromSuperview()
         }
-        let origin = editor.textContainerOrigin
         for formula in ready {
             guard let view = views[formula.range.location] else { continue }
-            let glyph = manager.glyphIndexForCharacter(at: formula.anchor)
-            let line = manager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
-            let placement = NSRect(x: inset, y: origin.y + line.maxY - formula.height, width: width, height: formula.height)
+            let placement = previewFrame(for: formula, in: editor, layout: manager)
             if let rendered = view.renderedFormula, formula.showsSource || rendered == view.formula {
                 if view.frame != placement { view.frame = placement }
                 if view.isHidden { view.isHidden = false }
@@ -378,6 +397,15 @@ final class InlineMath {
                 }
             }
         }
+    }
+
+    private func previewFrame(for formula: SourceFolding.FormulaLayout, in editor: ManuscriptTextView,
+                              layout: NSLayoutManager) -> NSRect {
+        let glyph = layout.glyphIndexForCharacter(at: formula.anchor)
+        let line = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+        let inset = editor.textContainerInset.width
+        return NSRect(x: inset, y: editor.textContainerOrigin.y + line.maxY - formula.height,
+                      width: max(100, editor.visibleRect.width - inset * 2), height: formula.height)
     }
 
     private func captureSnapshot(of view: FormulaView, formula: PreviewFormula, dark: Bool, fontSize: CGFloat) {
@@ -421,11 +449,14 @@ private final class FormulaView: WKWebView, WKNavigationDelegate {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = Self.previewStore
         super.init(frame: .zero, configuration: configuration)
+        wantsLayer = true
         identifier = NSUserInterfaceItemIdentifier("InlineMathPreview")
         setAccessibilityLabel("块公式预览")
         setAccessibilityHelp("点按编辑公式")
         navigationDelegate = self
-        underPageBackgroundColor = PaperPalette.source
+        // Source text and WebKit can commit on different frames during an edit.
+        setValue(false, forKey: "drawsBackground")
+        underPageBackgroundColor = .clear
         loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
     }
 
@@ -456,6 +487,7 @@ private final class FormulaView: WKWebView, WKNavigationDelegate {
         request = nil
         renderedFormula = nil
         clearBeforeRendering = true
+        layer?.removeAnimation(forKey: CALayer.editorOpacityAnimationKey)
         isHidden = true
     }
 
@@ -476,6 +508,7 @@ private final class FormulaView: WKWebView, WKNavigationDelegate {
                 in: nil, contentWorld: .page)
             guard !Task.isCancelled, self.request == request else { return }
             self.clearBeforeRendering = false
+            let previous = self.renderedFormula
             let size: NSSize?
             if let metrics = result as? [Double], metrics.count == 2, metrics[0] > 0, metrics[1] > 0 {
                 self.renderedFormula = request.formula
@@ -485,6 +518,12 @@ private final class FormulaView: WKWebView, WKNavigationDelegate {
                 size = nil
             }
             self.onRendered?(request.formula, size, request.fontSize)
+            if size != nil, previous != self.renderedFormula, !self.isHidden,
+               let editor = self.superview as? ManuscriptTextView, let layer = self.layer,
+               layer.animation(forKey: CALayer.editorOpacityAnimationKey) == nil {
+                layer.animateEditorOpacity(from: previous == nil ? 0.76 : 0.88,
+                                           spring: editor.reduceMotion ? nil : .smooth)
+            }
         }
     }
 }

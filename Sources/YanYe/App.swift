@@ -15,13 +15,15 @@ struct YanYeApp {
 }
 
 @MainActor
-final class ApplicationController: NSObject, NSApplicationDelegate, NSMenuItemValidation {
+final class ApplicationController: NSObject, NSApplicationDelegate, NSMenuItemValidation, AIBridgeHost {
     private var windows: [ManuscriptWindow] = []
+    private var aiBridge: AIBridgeServer?
     private lazy var library = DocumentLibrary(existingURLs: NSDocumentController.shared.recentDocumentURLs)
     private var libraryWindow: LibraryWindow?
     private let shortcuts = ShortcutStore.shared
     private var shortcutPanel: ShortcutPanel?
     private var snippetPanel: MathSnippetPanel?
+    private var magpieConnectionWindow: MagpieConnectionWindow?
     private var picker: WritingPicker?
     private var shortcutMonitor: Any?
     private var shortcutSubscription: AnyCancellable?
@@ -39,6 +41,15 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSMenuItemVa
             return self.handleShortcut(event) ? nil : event
         }
         applyAppearance(UserDefaults.standard.string(forKey: "WritingAppearanceV2") ?? "system")
+        let bridge = AIBridgeServer(host: self)
+        bridge.start()
+        aiBridge = bridge
+    }
+
+    var bridgeWindows: [AIBridgeWindow] { windows }
+
+    func openDocumentForBridge(_ url: URL) -> AIBridgeWindow? {
+        try? openWorkspace(url, focus: false)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -51,8 +62,9 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSMenuItemVa
     }
 
     func applicationShouldHandleReopen(_ application: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        if !hasVisibleWindows { showLibrary(nil) }
-        return true
+        guard windows.isEmpty else { return true }
+        showLibrary(nil)
+        return false
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -61,6 +73,7 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSMenuItemVa
             if !controller.model.confirmClose() { return .terminateCancel }
         }
         for controller in windows { controller.model.cleanup() }
+        aiBridge?.stop()
         return .terminateNow
     }
 
@@ -70,14 +83,82 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSMenuItemVa
     }
 
     private func open(_ url: URL) {
-        let url = url.standardizedFileURL
-        if let existing = windows.first(where: { $0.model.root == url || $0.model.mainFile == url }) {
-            existing.window?.makeKeyAndOrderFront(nil)
-        } else {
-            guard show(file: url) else { return }
+        do {
+            _ = try openWorkspace(url, focus: true)
+        } catch {
+            NSAlert(error: error).runModal()
         }
-        noteOpened(url)
+    }
+
+    private func openWorkspace(_ input: URL, focus: Bool) throws -> ManuscriptWindow? {
+        let url = input.resolvingSymlinksInPath().standardizedFileURL
+        let isFolder = try url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true
+        let knownProject = isFolder ? WorkspaceProject(url) : WorkspaceProject.containing(url)
+        if let existing = windows.first(where: { controller in
+            if let knownProject { return controller.model.project?.directory == knownProject.directory }
+            let model = controller.model
+            return model.root == url || model.mainFile == url || model.project?.path(for: url) != nil
+        }) {
+            if !isFolder, !existing.model.openBuffer(url) { return nil }
+            if focus { existing.window?.makeKeyAndOrderFront(nil) }
+            noteOpened(existing.model.project?.directory ?? url)
+            libraryWindow?.window?.orderOut(nil)
+            return existing
+        }
+
+        let project = if let knownProject {
+            knownProject
+        } else {
+            WorkspaceProject(Workspace.inferredProjectDirectory(for: url))
+        }
+        let state = try project.load()
+        let entry: URL
+        if !isFolder, state == nil {
+            entry = Workspace.resolveCompilationRoot(for: url, buffers: [:],
+                                                     files: ProjectFileTree(in: project.directory, including: [url]).files,
+                                                     fallback: nil)
+            if project.path(for: entry) == nil || !FileManager.default.isReadableFile(atPath: entry.path) {
+                return try showProject(project, entry: url, selected: url, focus: focus)
+            }
+        } else {
+            let candidates = project.entryCandidates(saved: state)
+            guard !candidates.isEmpty else {
+                throw CocoaError(.fileReadNoSuchFile, userInfo: [NSLocalizedDescriptionKey: "这个项目文件夹中没有可打开的 .tex 文件。"])
+            }
+            if candidates.count == 1 {
+                entry = candidates[0]
+            } else if !isFolder {
+                entry = url
+            } else if focus {
+                let choices = candidates.map { file in
+                    WritingPicker.Choice(title: file.lastPathComponent, detail: project.path(for: file) ?? "") { [weak self] in
+                        do { _ = try self?.showProject(project, entry: file, selected: file, focus: true) }
+                        catch { NSAlert(error: error).runModal() }
+                    }
+                }
+                showPicker("选择 LaTeX 主文件", prompt: "搜索项目中的 .tex 文件", choices: choices, parent: NSApp.keyWindow)
+                return nil
+            } else {
+                return nil
+            }
+        }
+        return try showProject(project, entry: entry, selected: isFolder ? nil : url, focus: focus)
+    }
+
+    private func showProject(_ project: WorkspaceProject, entry: URL, selected: URL?, focus: Bool) throws -> ManuscriptWindow? {
+        let controller = try ManuscriptWindow(file: entry, example: false, project: project, legacyEntry: selected)
+        let model = controller.model
+        let requested = selected ?? model.projectLastActiveFile
+        if let requested, requested != entry, FileManager.default.isReadableFile(atPath: requested.path) {
+            let opened = model.openBuffer(requested)
+            if !opened, selected != nil { return nil }
+        }
+        do { try model.saveProjectSession() }
+        catch { model.statusMessage = "无法保存项目状态：\(error.localizedDescription)" }
+        show(controller, focus: focus)
+        noteOpened(project.directory)
         libraryWindow?.window?.orderOut(nil)
+        return controller
     }
 
     private func noteOpened(_ url: URL) {
@@ -85,16 +166,35 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSMenuItemVa
         NSDocumentController.shared.noteNewRecentDocumentURL(url)
     }
 
-    @objc private func showLibrary(_ sender: Any?) {
+    private func loadLibraryWindow() -> NSWindow? {
         if libraryWindow == nil {
             libraryWindow = LibraryWindow(library: library,
                 open: { [weak self] in self?.open($0) },
                 browse: { [weak self] in self?.openFile() },
                 create: { [weak self] in self?.createDocument(from: $0) })
         }
-        if libraryWindow?.window?.isMiniaturized == true { libraryWindow?.window?.deminiaturize(nil) }
-        libraryWindow?.showWindow(nil)
-        libraryWindow?.window?.makeKeyAndOrderFront(nil)
+        return libraryWindow?.window
+    }
+
+    @objc private func showLibrary(_ sender: Any?) {
+        guard let window = loadLibraryWindow() else { return }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    private func manuscriptDidClose(_ controller: ManuscriptWindow) {
+        windows.removeAll { $0 === controller }
+        guard windows.isEmpty else { return }
+        // If the library is already behind the manuscript, keep AppKit from promoting it on close.
+        if let window = libraryWindow?.window, window.isVisible, !window.isKeyWindow, !window.isMainWindow {
+            window.orderOut(nil)
+        }
+        // Let AppKit finish replacing the closing key window before ordering the library.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, windows.isEmpty, let window = loadLibraryWindow(),
+                  !window.isVisible, !window.isMiniaturized else { return }
+            window.orderBack(nil)
+        }
     }
 
     private func createDocument(from template: ManuscriptTemplate) {
@@ -124,20 +224,7 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSMenuItemVa
     private func show(file: URL?, example: Bool = false, template: ManuscriptTemplate = .blank) -> Bool {
         do {
             let controller = try ManuscriptWindow(file: file, example: example, template: template)
-            controller.model.didSaveNewDocument = { [weak self] in self?.noteOpened($0) }
-            controller.model.openFileInNewWindow = { [weak self] in _ = self?.show(file: $0) }
-            controller.closed = { [weak self, weak controller] in
-                self?.windows.removeAll { $0 === controller }
-            }
-            if let last = windows.last?.window {
-                controller.window?.cascadeTopLeft(from: NSPoint(x: last.frame.minX, y: last.frame.maxY))
-            } else {
-                controller.window?.center()
-            }
-            windows.append(controller)
-            controller.updateToolbarHints(shortcuts.bindings)
-            controller.showWindow(nil)
-            controller.window?.makeKeyAndOrderFront(nil)
+            show(controller, focus: true)
             if file == nil { libraryWindow?.window?.orderOut(nil) }
             if example { controller.model.compile() }
             return true
@@ -147,17 +234,59 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSMenuItemVa
         }
     }
 
+    private func show(_ controller: ManuscriptWindow, focus: Bool) {
+        controller.model.didSaveNewDocument = { [weak self, weak controller] file in
+            self?.noteOpened(controller?.model.project?.directory ?? file)
+        }
+        controller.model.openFileInNewWindow = { [weak self] in self?.open($0) }
+        controller.closed = { [weak self, weak controller] in
+            guard let controller else { return }
+            self?.manuscriptDidClose(controller)
+        }
+        if let last = windows.last?.window {
+            controller.window?.cascadeTopLeft(from: NSPoint(x: last.frame.minX, y: last.frame.maxY))
+        } else {
+            controller.window?.center()
+        }
+        windows.append(controller)
+        controller.updateToolbarHints(shortcuts.bindings)
+        if focus { controller.window?.makeKeyAndOrderFront(nil) }
+        else { controller.window?.orderFront(nil) }
+    }
+
     @objc private func example(_ sender: Any?) { show(file: nil, example: true) }
     private func openFile() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [Workspace.texType]
+        panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
-        panel.message = "选择 LaTeX 文稿的主 .tex 文件。"
+        panel.message = "选择 LaTeX 项目文件夹或 .tex 文件。"
         if panel.runModal() == .OK {
             for url in panel.urls { open(url) }
         }
     }
     @objc private func togglePreview(_ sender: Any?) { current?.showingPreview.toggle() }
+
+    private var showsLineNumbers: Bool {
+        UserDefaults.standard.object(forKey: SourceLineNumbers.preferenceKey) as? Bool ?? true
+    }
+
+    @objc private func toggleLineNumbers(_ sender: Any?) {
+        UserDefaults.standard.set(!showsLineNumbers, forKey: SourceLineNumbers.preferenceKey)
+    }
+
+    @objc private func toggleJustifiedAlignment(_ sender: Any?) {
+        SourceTypography.shared.setJustified(!SourceTypography.shared.isJustified)
+    }
+
+    @objc private func toggleCitationFolding(_ sender: Any?) {
+        SourceTypography.shared.setFoldsCitations(!SourceTypography.shared.foldsCitations)
+    }
+
+    @objc private func toggleProseSymbols(_ sender: Any?) {
+        SourceTypography.shared.setRendersProseSymbols(!SourceTypography.shared.rendersProseSymbols)
+    }
+
     @objc private func chooseAppearance(_ sender: NSMenuItem) {
         guard let choice = sender.representedObject as? String else { return }
         UserDefaults.standard.set(choice, forKey: "WritingAppearanceV2")
@@ -171,6 +300,11 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSMenuItemVa
         case -1: typography.setSize(typography.size - 1)
         default: typography.setSize(SourceTypography.defaultSize)
         }
+    }
+
+    @objc private func chooseSourceFont(_ sender: NSMenuItem) {
+        guard let fontName = sender.representedObject as? String else { return }
+        SourceTypography.shared.setFontName(fontName)
     }
 
     private func applyAppearance(_ choice: String) {
@@ -209,6 +343,17 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSMenuItemVa
             }
             if key == KeyStroke("escape") { return true }
         }
+        if let model, let bookmark = key.lineBookmark {
+            if bookmark.setting, editing, let editor, editor.isEditable {
+                if !event.isARepeat { model.markLineBookmark(bookmark.number) }
+                return true
+            }
+            // Leave field editors and existing shortcuts for empty slots alone.
+            if !bookmark.setting, editing || !(window.firstResponder is NSTextView),
+               model.jumpToLineBookmark(bookmark.number) {
+                return true
+            }
+        }
         let possibilities = WritingCommand.allCases.flatMap { command -> [(WritingCommand, KeySequence)] in
             guard (!command.sourceOnly || editing), canPerform(command, model: model) else { return [] }
             return (shortcuts.bindings[command] ?? []).filter { $0.first == key }.map { (command, $0) }
@@ -235,10 +380,39 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSMenuItemVa
         return false
     }
 
+    private func installCLIBridgeFromMenu() {
+        do {
+            let link = try AcademicSkillManager.installCLISymlink()
+            let alert = NSAlert()
+            alert.messageText = "已安装 yanye 命令行与 AI 桥接"
+            alert.informativeText = "已在 \(link.path) 创建软链接。你可以直接运行 yanye context / yanye audit / yanye mcp 与当前打开的砚页联动。"
+            alert.addButton(withTitle: "好的")
+            alert.addButton(withTitle: "复制 MCP 配置")
+            if alert.runModal() == .alertSecondButtonReturn {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(AcademicSkillManager.mcpConfigJSON(), forType: .string)
+            }
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+    }
+
+    @objc private func copyMCPConfig(_ sender: Any?) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(AcademicSkillManager.mcpConfigJSON(), forType: .string)
+        current?.statusMessage = "已复制 MCP 配置 JSON"
+    }
+
     @objc private func showMathSnippets() {
         if snippetPanel == nil { snippetPanel = MathSnippetPanel(store: .shared) }
         snippetPanel?.showWindow(nil)
         snippetPanel?.window?.makeKeyAndOrderFront(nil)
+    }
+
+    @objc private func showMagpieConnection() {
+        if magpieConnectionWindow == nil { magpieConnectionWindow = MagpieConnectionWindow() }
+        magpieConnectionWindow?.showWindow(nil)
+        magpieConnectionWindow?.window?.makeKeyAndOrderFront(nil)
     }
 
     private func endChord() {
@@ -251,13 +425,14 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSMenuItemVa
 
     private func canPerform(_ command: WritingCommand, model: Workspace?) -> Bool {
         switch command {
-        case .new, .open, .shortcuts, .commandPalette: true
+        case .new, .open, .shortcuts, .commandPalette, .installCLIBridge: true
         case .close: NSApp.keyWindow != nil
         case .export, .zoomIn, .zoomOut, .fitWidth: model?.canExport == true
         case .typeset, .chooseRecipe: model != nil && model?.buildState != .running
-        case .clearBuild: model?.product != nil && model?.buildState != .running
+        case .clearBuild: model?.canClearBuildArtifacts == true
         case .locatePDF: model?.syncDocument != nil
         case .surround: (model?.editor?.selectedRange().length ?? 0) > 0
+        case .aiWriting, .aiDerive: model?.gitDiffPresentation == nil && model?.editor?.math?.isTeXBuffer == true
         default: model != nil
         }
     }
@@ -276,7 +451,19 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSMenuItemVa
             if model?.pdfData == nil { model?.compile() }
         case .clearBuild: model?.clearBuildArtifacts()
         case .log: model?.showingLog = true
+        case .academicAudit: model?.showingAcademicAudit.toggle()
+        case .aiWriting:
+            guard let model, let editor = model.editor else { return }
+            model.aiWriting.start(model.aiWriting.preferredAction(in: editor), in: editor)
+        case .aiDerive:
+            guard let model, let editor = model.editor else { return }
+            model.aiWriting.start(.derive, in: editor)
+        case .installAcademicSkill: _ = model?.installAcademicSkill()
+        case .installCLIBridge: installCLIBridgeFromMenu()
         case .outline: model?.showingOutline.toggle()
+        case .git:
+            model?.showingOutline = true
+            model?.navigation = .git
         case .focusSource: model?.window?.makeFirstResponder(model?.editor)
         case .zoomIn: model?.preview?.changeZoom(increase: true)
         case .zoomOut: model?.preview?.changeZoom(increase: false)
@@ -368,6 +555,18 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSMenuItemVa
             if command.sourceOnly, let model = current, model.window?.firstResponder !== model.editor { return false }
             return canPerform(command, model: current)
         case #selector(togglePreview): return current != nil
+        case #selector(toggleLineNumbers):
+            item.state = showsLineNumbers ? .on : .off
+            return true
+        case #selector(toggleJustifiedAlignment):
+            item.state = SourceTypography.shared.isJustified ? .on : .off
+            return true
+        case #selector(toggleCitationFolding):
+            item.state = SourceTypography.shared.foldsCitations ? .on : .off
+            return true
+        case #selector(toggleProseSymbols):
+            item.state = SourceTypography.shared.rendersProseSymbols ? .on : .off
+            return true
         case #selector(changeSourceFontSize):
             guard current != nil else { return false }
             let typography = SourceTypography.shared
@@ -376,6 +575,10 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSMenuItemVa
             case -1: return typography.size > SourceTypography.limits.lowerBound
             default: return typography.size != SourceTypography.defaultSize
             }
+        case #selector(chooseSourceFont):
+            let currentFont = SourceTypography.shared.fontName
+            item.state = (item.representedObject as? String) == currentFont ? .on : .off
+            return true
         case #selector(chooseAppearance):
             let appearance = UserDefaults.standard.string(forKey: "WritingAppearanceV2") ?? "system"
             item.state = (item.representedObject as? String) == appearance ? .on : .off
@@ -451,10 +654,25 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSMenuItemVa
             addWriting(typeset, command)
         }
 
+        let academic = addMenu("学术与 AI")
+        addWriting(academic, .aiWriting)
+        addWriting(academic, .aiDerive)
+        addWriting(academic, .academicAudit)
+        addWriting(academic, .installAcademicSkill)
+        academic.addItem(.separator())
+        add(academic, "Magpie 连接…", #selector(showMagpieConnection), target: self)
+        addWriting(academic, .installCLIBridge)
+        add(academic, "复制 MCP 配置 JSON", #selector(copyMCPConfig(_:)), target: self)
+
         let view = addMenu("显示")
         addWriting(view, .commandPalette)
         addWriting(view, .outline)
+        addWriting(view, .git)
         add(view, "显示或隐藏 PDF 预览", #selector(togglePreview), target: self)
+        add(view, "显示行号", #selector(toggleLineNumbers), target: self)
+        add(view, "源稿两端对齐", #selector(toggleJustifiedAlignment), target: self)
+        add(view, "折叠源稿引用", #selector(toggleCitationFolding), target: self)
+        add(view, "渲染源稿转义符号", #selector(toggleProseSymbols), target: self)
         view.addItem(.separator())
         addWriting(view, .fitWidth)
         addWriting(view, .zoomIn)
@@ -471,6 +689,22 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSMenuItemVa
         }
         fontItem.submenu = fontMenu
         view.addItem(fontItem)
+        let familyItem = NSMenuItem(title: "源稿字体", action: nil, keyEquivalent: "")
+        let familyMenu = NSMenu(title: "源稿字体")
+        for option in SourceTypography.shared.recommendedFonts() {
+            let label = option.badge.map { "\(option.title)（\($0)）" } ?? option.title
+            let item = NSMenuItem(title: label, action: #selector(chooseSourceFont(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = option.id
+            familyMenu.addItem(item)
+        }
+        familyMenu.addItem(.separator())
+        let resetFont = NSMenuItem(title: "恢复默认字体（Menlo）", action: #selector(chooseSourceFont(_:)), keyEquivalent: "")
+        resetFont.target = self
+        resetFont.representedObject = SourceTypography.defaultFontName
+        familyMenu.addItem(resetFont)
+        familyItem.submenu = familyMenu
+        view.addItem(familyItem)
         let appearanceItem = NSMenuItem(title: "外观", action: nil, keyEquivalent: "")
         let appearance = NSMenu(title: "外观")
         for (title, value) in [("跟随系统", "system"), ("浅色", "light"), ("深色", "dark")] {
@@ -491,22 +725,27 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSMenuItemVa
 }
 
 @MainActor
-final class ManuscriptWindow: NSWindowController, NSWindowDelegate, NSToolbarDelegate {
+final class ManuscriptWindow: NSWindowController, NSWindowDelegate, NSToolbarDelegate, AIBridgeWindow {
+    var bridgeNSWindow: NSWindow? { window }
     private static let sidebar = NSToolbarItem.Identifier("ManuscriptSidebarToggle")
     private static let sync = NSToolbarItem.Identifier("LocateInPDF")
     private static let engine = NSToolbarItem.Identifier("Engine")
     private static let compile = NSToolbarItem.Identifier("Typeset")
     private static let preview = NSToolbarItem.Identifier("Preview")
+    private static let audit = NSToolbarItem.Identifier("AcademicAudit")
     private static let export = NSToolbarItem.Identifier("Export")
 
     let model: Workspace
     var closed: (() -> Void)?
     private var subscriptions: Set<AnyCancellable> = []
+    private var paneExpansionFrame: NSRect?
+    private var minimumPaneWidth: CGFloat = 840
     private weak var sidebarControl: NSToolbarItem?
     private weak var typesetButton: NSToolbarItem?
     private weak var typesetControl: NSButton?
     private weak var exportButton: NSToolbarItem?
     private weak var syncButton: NSToolbarItem?
+    private weak var auditButton: NSToolbarItem?
 
     func updateToolbarHints(_ bindings: ShortcutStore.Bindings) {
         func hint(_ title: String, _ command: WritingCommand) -> String {
@@ -517,11 +756,13 @@ final class ManuscriptWindow: NSWindowController, NSWindowDelegate, NSToolbarDel
         sidebarControl?.toolTip = hint("显示或隐藏文稿导航", .outline)
         typesetControl?.toolTip = typesetButton?.toolTip
         syncButton?.toolTip = hint("在 PDF 中定位光标", .locatePDF)
+        auditButton?.toolTip = hint("学术写作检查与 AI 联动", .academicAudit)
         exportButton?.toolTip = hint("导出 PDF", .export)
     }
 
-    init(file: URL?, example: Bool, template: ManuscriptTemplate = .blank) throws {
-        model = try Workspace(file: file, example: example, template: template)
+    init(file: URL?, example: Bool, template: ManuscriptTemplate = .blank, project: WorkspaceProject? = nil,
+         legacyEntry: URL? = nil) throws {
+        model = try Workspace(file: file, example: example, template: template, project: project, legacyEntry: legacyEntry)
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1280, height: 800),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -556,14 +797,62 @@ final class ManuscriptWindow: NSWindowController, NSWindowDelegate, NSToolbarDel
             self?.exportButton?.isEnabled = preview != nil
             self?.syncButton?.isEnabled = preview?.syncDocument != nil
         }.store(in: &subscriptions)
+        preparePaneLayout(minimumWidth: WorkspaceView.minimumWidth(outline: model.showingOutline,
+            preview: model.showingPreview, audit: model.showingAcademicAudit, showingDiff: model.gitDiffPresentation != nil))
     }
 
     required init?(coder: NSCoder) { fatalError("Use init(file:example:template:)") }
+
+    @discardableResult
+    func preparePaneLayout(minimumWidth width: CGFloat) -> Bool {
+        guard let window else { return false }
+        minimumPaneWidth = width
+        let frame = window.frame
+        window.minSize.width = width
+        guard !window.styleMask.contains(.fullScreen) else { return false }
+        guard frame.width < width else {
+            return paneExpansionFrame.map { max($0.width, width) < frame.width } ?? false
+        }
+        if paneExpansionFrame == nil { paneExpansionFrame = frame }
+        setPaneWindowWidth(width, startingFrom: frame.minX, in: window)
+        return true
+    }
+
+    func finishPaneLayout() {
+        guard let window else { return }
+        window.minSize.width = minimumPaneWidth
+        guard let original = paneExpansionFrame, !window.styleMask.contains(.fullScreen) else { return }
+        let width = max(original.width, minimumPaneWidth)
+        if width < window.frame.width {
+            setPaneWindowWidth(width, startingFrom: original.minX, in: window)
+        }
+        if width == original.width { paneExpansionFrame = nil }
+    }
+
+    private func setPaneWindowWidth(_ width: CGFloat, startingFrom x: CGFloat, in window: NSWindow) {
+        var frame = window.frame
+        frame.size.width = width
+        frame.origin.x = x
+        if let screen = window.screen?.visibleFrame {
+            frame.origin.x = max(screen.minX, min(frame.minX, screen.maxX - frame.width))
+        }
+        window.setFrame(frame, display: true)
+    }
+
+    func windowWillStartLiveResize(_ notification: Notification) {
+        paneExpansionFrame = nil
+    }
+
+    func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
+        guard sender.inLiveResize, !sender.styleMask.contains(.fullScreen) else { return frameSize }
+        return NSSize(width: max(minimumPaneWidth, frameSize.width), height: max(530, frameSize.height))
+    }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool { model.confirmClose() }
 
     func windowDidBecomeKey(_ notification: Notification) {
         if model.navigation == .files { model.refreshProjectFiles(notify: false) }
+        if model.gitWorkingDirectory != nil { model.refreshGitStatus() }
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -572,7 +861,7 @@ final class ManuscriptWindow: NSWindowController, NSWindowDelegate, NSToolbarDel
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.sidebar, .flexibleSpace, Self.sync, Self.engine, Self.compile, Self.preview, Self.export]
+        [Self.sidebar, .flexibleSpace, Self.sync, Self.engine, Self.compile, Self.preview, Self.audit, Self.export]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -611,7 +900,11 @@ final class ManuscriptWindow: NSWindowController, NSWindowDelegate, NSToolbarDel
         case Self.compile:
             config = ("排版", "play.fill", #selector(compile), "排版文稿")
             item.isEnabled = model.buildState != .running
-            if let image = NSImage(systemSymbolName: config.symbol, accessibilityDescription: nil) {
+            if #available(macOS 26.0, *) {
+                item.style = .prominent
+                item.backgroundTintColor = PaperPalette.accent
+                item.visibilityPriority = .high
+            } else if let image = NSImage(systemSymbolName: config.symbol, accessibilityDescription: nil) {
                 let button = NSButton(title: config.label, image: image, target: self, action: config.action)
                 button.imagePosition = .imageLeading
                 button.contentTintColor = PaperPalette.accent
@@ -622,6 +915,9 @@ final class ManuscriptWindow: NSWindowController, NSWindowDelegate, NSToolbarDel
             }
             typesetButton = item
         case Self.preview: config = ("预览", "rectangle.righthalf.inset.filled", #selector(preview), "显示或隐藏 PDF 预览")
+        case Self.audit:
+            config = ("学术检查", "checklist", #selector(academicAudit), "显示或隐藏学术写作检查与 AI 联动面板")
+            auditButton = item
         case Self.export:
             config = ("导出 PDF", "square.and.arrow.up", #selector(export), "导出 PDF")
             item.isEnabled = model.canExport
@@ -640,6 +936,7 @@ final class ManuscriptWindow: NSWindowController, NSWindowDelegate, NSToolbarDel
 
     @objc private func outline() { model.showingOutline.toggle() }
     @objc private func preview() { model.showingPreview.toggle() }
+    @objc private func academicAudit() { model.showingAcademicAudit.toggle() }
     @objc private func compile() { model.compile() }
     @objc private func export() { model.export() }
     @objc private func sync() { model.syncToPDF() }

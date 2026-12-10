@@ -26,7 +26,7 @@ final class InlineFormulaLayers {
     private var pool: [LayerEntry] = []
     private var tintedCache: [TintKey: CGImage] = [:]
     private var tintedOrder: [TintKey] = []
-    private var syncedState: (bounds: NSRect, containerWidth: CGFloat, origin: NSPoint, dark: Bool)?
+    private var capturingText = false
 
     init() {
         hostView.identifier = NSUserInterfaceItemIdentifier("InlineFormulaLayerHost")
@@ -37,12 +37,7 @@ final class InlineFormulaLayers {
         hostView.setAccessibilityElement(false)
     }
 
-    func markDirty() {
-        syncedState = nil
-    }
-
     func clear() {
-        markDirty()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for (_, var entry) in active {
@@ -56,11 +51,11 @@ final class InlineFormulaLayers {
         CATransaction.commit()
     }
 
-    func sync(in editor: NSTextView, formulas: [SourceFolding.InlineLayout],
+    func sync(in editor: NSTextView, items: [SourceFolding.InlineLayout],
               inlineRect: (SourceFolding.InlineLayout) -> NSRect,
-              formulasInGlyphs: (NSRange, NSLayoutManager) -> ArraySlice<SourceFolding.InlineLayout>,
-              force: Bool = false) {
-        guard !formulas.isEmpty, let manager = editor.layoutManager, let container = editor.textContainer else {
+              itemsInGlyphs: (NSRange, NSLayoutManager) -> [SourceFolding.InlineLayout]) {
+        guard !capturingText else { return }
+        guard !items.isEmpty, let manager = editor.layoutManager, let container = editor.textContainer else {
             if !active.isEmpty || !hostView.isHidden { clear() }
             return
         }
@@ -74,20 +69,14 @@ final class InlineFormulaLayers {
         let containerWidth = container.size.width
         let origin = editor.textContainerOrigin
         let dark = editor.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        // A narrower viewport can still fit inside the cached band even though its text has rewrapped.
-        if !force, let syncedState,
-           syncedState.containerWidth == containerWidth,
-           syncedState.origin == origin,
-           syncedState.dark == dark,
-           syncedState.bounds.contains(visible) {
-            return
-        }
 
+        // TextKit's incremental layout can move line fragments within the same viewport.
+        // Keep the images and layers pooled, and read placement from the current layout.
         let band = visible.insetBy(dx: 0, dy: -120)
         let queryRect = NSRect(x: 0, y: max(0, band.minY - origin.y),
                                width: max(1, containerWidth), height: max(1, band.height + origin.y))
         let glyphs = manager.glyphRange(forBoundingRectWithoutAdditionalLayout: queryRect, in: container)
-        let visibleFormulas = formulasInGlyphs(glyphs, manager)
+        let visibleItems = itemsInGlyphs(glyphs, manager)
 
         let scale = editor.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
         let rootLayer = hostView.layer
@@ -96,17 +85,18 @@ final class InlineFormulaLayers {
         CATransaction.setDisableActions(true)
 
         var nextActive: [Int: LayerEntry] = [:]
-        nextActive.reserveCapacity(visibleFormulas.count)
+        nextActive.reserveCapacity(visibleItems.count)
         var idle = active
 
-        for formula in visibleFormulas {
-            let rect = inlineRect(formula)
+        for item in visibleItems {
+            let rect = inlineRect(item)
             guard !rect.isEmpty, rect.intersects(band) else { continue }
-            let key = formula.range.location
+            let key = item.range.location
             var entry = idle.removeValue(forKey: key) ?? dequeueLayer(rootLayer: rootLayer, scale: scale)
-            let imageID = ObjectIdentifier(formula.image)
+            let image = sourceImage(for: item, dark: dark)
+            let imageID = ObjectIdentifier(image)
             if entry.imageID != imageID || entry.dark != dark {
-                entry.layer.contents = tintedImage(for: formula.image, dark: dark, editor: editor)
+                entry.layer.contents = displayImage(for: item, dark: dark, editor: editor)
                 entry.imageID = imageID
                 entry.dark = dark
             }
@@ -136,8 +126,42 @@ final class InlineFormulaLayers {
         active = nextActive
         hostView.isHidden = active.isEmpty
         CATransaction.commit()
+    }
 
-        syncedState = (band, containerWidth, origin, dark)
+    func captureText<T>(_ capture: () -> T) -> T {
+        let wasHidden = hostView.isHidden
+        capturingText = true
+        hostView.isHidden = true
+        defer {
+            hostView.isHidden = wasHidden
+            capturingText = false
+        }
+        return capture()
+    }
+
+    func drawSnapshotItems(_ items: [SourceFolding.InlineLayout], in editor: NSTextView, context: CGContext,
+                           rect: NSRect, placement: (SourceFolding.InlineLayout) -> NSRect) {
+        let dark = editor.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        for item in items {
+            let frame = placement(item)
+            guard frame.intersects(rect), let image = displayImage(for: item, dark: dark, editor: editor) else { continue }
+            context.draw(image, in: CGRect(x: frame.minX - rect.minX, y: rect.maxY - frame.maxY,
+                                           width: frame.width, height: frame.height))
+        }
+    }
+
+    private func sourceImage(for item: SourceFolding.InlineLayout, dark: Bool) -> CGImage {
+        switch item.appearance {
+        case .mask(let mask): mask
+        case .badge(let light, let darkImage): dark ? darkImage : light
+        }
+    }
+
+    private func displayImage(for item: SourceFolding.InlineLayout, dark: Bool, editor: NSTextView) -> CGImage? {
+        switch item.appearance {
+        case .mask(let mask): tintedImage(for: mask, dark: dark, editor: editor)
+        case .badge(let light, let darkImage): dark ? darkImage : light
+        }
     }
 
     private func attachIfNeeded(in editor: NSTextView) {

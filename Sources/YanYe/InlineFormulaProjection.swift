@@ -109,8 +109,8 @@ final class InlineFormulaProjection {
     private var cache: [PreviewFormula: Cached] = [:]
     private var cachedScan: (code: NSString, definitions: [String: PreviewMacroDefinition], items: [PreviewInlineFormula])?
     private var lastProjection: (code: NSString, definitions: [String: PreviewMacroDefinition], editingRanges: [NSRange],
-                                 fontSize: CGFloat, availableWidth: CGFloat, cacheVersion: Int,
-                                 foldedCount: Int)?
+                                 fontName: String, fontSize: CGFloat, availableWidth: CGFloat, cacheVersion: Int,
+                                 foldedCount: Int, foldRevision: Int)?
     private var cacheVersion = 0
     private var rendering = false
     private var updating = false
@@ -185,15 +185,18 @@ final class InlineFormulaProjection {
         defer { updating = false }
 
         let selections = editor.selectedRanges.map(\.rangeValue)
-        let fontSize = (editor.typingAttributes[.font] as? NSFont)?.pointSize ?? 16
+        let activeFont = editor.typingAttributes[.font] as? NSFont
+        let fontName = activeFont?.fontName ?? ""
+        let fontSize = activeFont?.pointSize ?? 16
         let availableWidth = container.size.width - 2 * container.lineFragmentPadding
         let foldedCount = editor.folding.inlineFormulas.count
+        let foldRevision = editor.folding.foldRevision
         let items = inlineItems(in: map, definitions: definitions)
         let editingRanges = editingFormulaRanges(for: selections, in: items)
         let projectionUnchanged = lastProjection.map {
             $0.code === map.code && $0.definitions == definitions && $0.editingRanges == editingRanges &&
-            $0.fontSize == fontSize && $0.availableWidth == availableWidth &&
-            $0.cacheVersion == cacheVersion && $0.foldedCount == foldedCount
+            $0.fontName == fontName && $0.fontSize == fontSize && $0.availableWidth == availableWidth &&
+            $0.cacheVersion == cacheVersion && $0.foldedCount == foldedCount && $0.foldRevision == foldRevision
         } == true
 
         let viewport = editor.visibleRect
@@ -246,7 +249,8 @@ final class InlineFormulaProjection {
                                                             size: size, baseline: tile.baseline * scale))
             }
             editor.folding.setInlineFormulas(projected, in: editor)
-            lastProjection = (map.code, definitions, editingRanges, fontSize, availableWidth, cacheVersion, editor.folding.inlineFormulas.count)
+            lastProjection = (map.code, definitions, editingRanges, fontName, fontSize, availableWidth, cacheVersion,
+                              editor.folding.inlineFormulas.count, foldRevision)
         } else {
             let startIndex = itemIndex(atOrAfter: prewarmStart, in: items)
             for item in items[startIndex...] {

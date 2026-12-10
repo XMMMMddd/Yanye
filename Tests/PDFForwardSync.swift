@@ -3,9 +3,24 @@ import PDFKit
 
 @main
 struct PDFForwardSyncTests {
-    @MainActor static func main() async throws {
-        _ = NSApplication.shared
+    @MainActor static func main() {
+        let app = NSApplication.shared
+        if ProcessInfo.processInfo.environment["YANYE_TEST_PANE_MOTION"] == "1" {
+            app.setActivationPolicy(.regular)
+        }
+        Task {
+            do { try await run(); exit(0) }
+            catch { print(error); exit(1) }
+        }
+        app.run()
+    }
+
+    @MainActor private static func run() async throws {
+        if ProcessInfo.processInfo.environment["YANYE_TEST_PANE_MOTION"] == "1" {
+            try await sourceScrollerFollowsSidebarTransition()
+        }
         wrappedFormula()
+        wordBeforeMarginLineNumber()
         crossPageWord()
         pageBreakInsideParagraph()
         ambiguousLocation()
@@ -14,9 +29,82 @@ struct PDFForwardSyncTests {
         outlineHeadingUsesPrintedTitle()
         reverseRepeatedWords()
         reverseTitleUsesDeclarations()
+        reverseTextBetweenFormulas()
         reverseInlineMath()
+        try await continuousScrollAndReloadUpdatesPageIndicator()
         try await externalBuildReplacesPreviewAndSyncTogether()
         print("PDF preview tests passed")
+    }
+
+    @MainActor private static func sourceScrollerFollowsSidebarTransition() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("YanYe-Scroller-\(UUID())")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("main.tex")
+        let paragraph = "Among these 81 single-SNP pairs, 8 pairs reached $P < 0.05$ in the sensitivity analysis. Five positive and three negative estimates were recorded. Cognitive performance explained several results with $P < 3.31 \\times 10^{-5}$."
+        let prose = (1...200).map { row in
+            "Paragraph \(row). " + String(repeating: paragraph + " ", count: row < 145 ? 1 : 2) + "\n\n"
+        }.joined()
+        let text = "\\documentclass{article}\n\\begin{document}\n\\section{Results}\n" + prose + "\\end{document}\n"
+        try text.write(to: file, atomically: true, encoding: .utf8)
+        let controller = try ManuscriptWindow(file: file, example: false)
+        defer { controller.close() }
+        let model = controller.model
+        model.showingOutline = false
+        model.showingPreview = true
+        model.showingAcademicAudit = false
+        controller.showWindow(nil)
+        let window = controller.window!
+        window.setFrame(NSRect(x: 100, y: 100, width: 1400, height: 850), display: true)
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        try await Task.sleep(for: .seconds(1))
+        for _ in 0..<20 where !window.isKeyWindow {
+            window.makeKeyAndOrderFront(nil)
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        precondition(window.isKeyWindow, "Scrollbar motion check requires a foreground window")
+
+        let editor = model.editor!
+        window.makeFirstResponder(nil)
+        let scroll = editor.enclosingScrollView!
+        scroll.scrollerStyle = .legacy
+        let clip = scroll.contentView
+        let bar = scroll.verticalScroller!
+        scroll.layoutSubtreeIfNeeded()
+        editor.layoutManager!.ensureLayout(for: editor.textContainer!)
+        editor.sizeToFit()
+        let focus = (text as NSString).range(of: "Paragraph 135.")
+        editor.scrollRangeToCenter(NSRange(location: focus.location + 60, length: 0))
+        try await Task.sleep(for: .seconds(1))
+        precondition(bar.isEnabled && bar.doubleValue > 0.2 && bar.doubleValue < 0.8,
+                     "Fixture needs a visible knob partway down the track, got \(bar.doubleValue)")
+
+        for open in [true, false] {
+            let initialWidth = clip.bounds.width
+            let initialKnob = bar.rect(for: .knob)
+            var samples = [(width: initialWidth, knob: initialKnob)]
+            model.showingOutline = open
+            let clock = ContinuousClock()
+            let deadline = clock.now + .seconds(2)
+            while clock.now < deadline {
+                try await Task.sleep(for: .milliseconds(8))
+                let sample = (width: clip.bounds.width, knob: bar.rect(for: .knob))
+                if sample != samples.last! { samples.append(sample) }
+            }
+            let finalWidth = clip.bounds.width
+            let intermediate = samples.filter { abs($0.width - initialWidth) > 1 && abs($0.width - finalWidth) > 1 }
+            precondition(intermediate.count >= 4, "Sidebar must animate through intermediate source widths: \(samples.map(\.width))")
+            precondition(intermediate.allSatisfy { $0.knob == initialKnob },
+                         "Source knob changed while the sidebar was still moving: \(intermediate)")
+            let positions = samples.map { $0.knob.midY }
+            let direction: CGFloat = positions.last! >= positions.first! ? 1 : -1
+            precondition(zip(positions, positions.dropFirst()).allSatisfy { ($1 - $0) * direction >= -1 },
+                         "Source knob reversed during the transition: \(positions)")
+            precondition(abs(bar.knobProportion - clip.bounds.height / editor.frame.height) < 0.002,
+                         "Settled source knob must reflect the actual document height")
+        }
+        print("PASS source scrollbar remains steady through sidebar reflow and settles to the native position")
     }
 
     @MainActor private static func externalBuildReplacesPreviewAndSyncTogether() async throws {
@@ -172,6 +260,28 @@ struct PDFForwardSyncTests {
         let markers = page.annotations.filter { $0.type == "Square" }
         precondition(markers.count == 1)
         verify(markers, contain: ["P < 0.05"], on: page)
+    }
+
+    @MainActor private static func wordBeforeMarginLineNumber() {
+        let paper = makePreview([
+            ["With the same test, the estimates were negative with IVW and dIVW",
+             "(−0.129) reaching the threshold in the validation sample."]
+        ], lineNumbers: true)
+        let page = paper.document!.page(at: 0)!
+        let source = #"With the same test, the estimates were negative with IVW and dIVW (\(-0.129\)) reaching the threshold in the validation sample."#
+        let caret = (source as NSString).range(of: "dIVW").location + 2
+        let query = PDFSyncText(source: source, caret: caret, math: TeXMathMap(source), macros: [:])
+        let prefix = (page.string! as NSString).range(of: "dIV")
+        let bounds = page.selection(for: prefix)!.bounds(for: page)
+        precondition(paper.locate([hint(page, range: prefix)], text: query))
+        let markers = page.annotations.filter { $0.type == "Square" }
+        precondition(markers.count == 1)
+        let marker = markers[0].bounds
+        let advance = ("W" as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 14)]).width
+        precondition(abs(marker.minX - (bounds.minX - 2)) < 2 &&
+                     abs(marker.maxX - (bounds.maxX + advance + 2)) < 2 &&
+                     marker.contains(CGPoint(x: bounds.midX, y: bounds.midY)),
+                     "The highlight should cover all of dIVW without reaching into the preceding text: \(marker)")
     }
 
     @MainActor private static func crossPageWord() {
@@ -333,18 +443,50 @@ struct PDFForwardSyncTests {
 
     @MainActor private static func outlineHeadingUsesPrintedTitle() {
         let source = #"""
-        \section[Short name]{
+        \documentclass{article}
+        \makeatletter
+        \renewcommand\subsubsection{\@startsection{subsubsection}{3}{\z@}%
+          {-2.5ex}{1ex}{\normalfont\bfseries}}
+        \makeatother
+        \section{Preamble heading}
+        % \begin{document}
+        \begin {document}
+        \begin{abstract}Summary\end{abstract}
+        \section* [Short name]{
           \textbf{Extended heading spanning source lines}
         }
         This paragraph supplies context for the heading.
+        \subsection{方法}
+        \subsubsection*{分析}
+        \paragraph{Details}
+        \end{document}
+        \section{Trailing heading}
         """#
+        let outline = Manuscript(source).outline
+        precondition(outline.rows.map(\.heading.title) == ["Extended heading spanning source lines", "方法", "分析"])
+        precondition(outline.rows.map(\.depth) == [0, 1, 2])
+        precondition(outline.visibleRows(collapsed: [outline.rows[0].id]).count == 1)
+
+        let fragment = #"""
+        \renewcommand\section{\@startsection{section}{1}{0pt}{1ex}{1ex}{\bfseries}}
+        \newcommand{\sample}{\begin{document}\section{Macro heading}}
+        \begin{verbatim}
+        \section{Example heading}
+        \end{verbatim}
+        % \section{Commented heading}
+        \section{子文件章节}
+        """#
+        let fragmentOutline = Manuscript(fragment, countWords: false).outline
+        precondition(fragmentOutline.rows.map(\.heading.title) == ["子文件章节"])
+        precondition(fragmentOutline.rows[0].heading.offset == (fragment as NSString).range(of: #"\section{子文件章节}"#).location)
+
         let paper = makePreview([
             ["Short name appears in running text.",
              "2  Extended heading spanning source lines",
              "This paragraph supplies context for the heading."]
         ])
         let page = paper.document!.page(at: 0)!
-        let title = Manuscript(source).headings[0].contentRange
+        let title = outline.rows[0].heading.contentRange
         let query = PDFSyncText(source: source, caret: title.location, math: TeXMathMap(source), macros: [:], title: title)
         precondition(paper.locate([hint(page, "Extended heading spanning source lines")], text: query))
         verify(page.annotations, contain: ["Extended heading spanning source lines"], on: page)
@@ -374,6 +516,30 @@ struct PDFForwardSyncTests {
         }
     }
 
+    @MainActor private static func reverseTextBetweenFormulas() {
+        let source = #"""
+        The primary estimate included dIVW \(0.298\). The test rejected that estimate (\(P\) value \(=7.08\times10^{-9}\)); IVW (\(-0.214\), 95\% CI \(-0.449\) to \(0.020\)) and dIVW (\(-0.219\), 95\% CI \(-0.465\) to \(0.026\)) attenuated with CIs crossing zero, and the weighted median estimator had fewer than three SNPs.
+        """# as NSString
+        let rendered = """
+        The primary estimate included dIVW 0.298. The test rejected that estimate (P value = 7.08 × 10−9); IVW367
+        (−0.214, 95% CI−0.449 to 0.020) and368
+        dIVW (−0.219, 95% CI−0.465 to 0.026) attenuated369
+        with CIs crossing zero, and the weighted median estimator had fewer than three370
+        SNPs.371
+        """ as NSString
+        let page = PDFSyncText.PageText(rendered as String)
+        let math = TeXMathMap(source as String)
+        let line = NSRange(location: 0, length: source.length)
+        let targets: [(String, NSString.CompareOptions)] = [("dIVW", []), ("dIVW", .backwards), ("0.026", [])]
+        for (word, options) in targets {
+            let clicked = rendered.range(of: word, options: options)
+            let query = PDFSyncText.ReverseQuery(page: page, character: clicked.location)!
+            let match = query.match(near: line, math: math, macros: [:])
+            precondition(match?.range == source.range(of: word, options: options),
+                         "Reverse sync should select \(word) at \(clicked) even when a nearby formula spans the click.")
+        }
+    }
+
     @MainActor private static func reverseInlineMath() {
         let source = #"The first estimate was \(-0.210\) in the validation sample. Model weights are proportional to \(\exp(-\Delta\mathrm{BIC}/2)\) among eligible fits."#
         let rendered = "The first estimate was −0.210 in the validation sample. Model weights are proportional to exp(−∆BIC/2) among eligible fits." as NSString
@@ -386,7 +552,309 @@ struct PDFForwardSyncTests {
         }
     }
 
-    @MainActor private static func makePreview(_ pages: [[String]]) -> PaperView {
+    @MainActor private static func continuousScrollAndReloadUpdatesPageIndicator() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("YanYe-PageTest-\(UUID())")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let source = folder.appendingPathComponent("main.tex")
+        let pdf = folder.appendingPathComponent("main.pdf")
+        let sourceText = Workspace.newSource.replacingOccurrences(of: "\\end{document}", with:
+            String(repeating: "A sample paragraph that wraps as the source pane changes width.\n\n", count: 80) + "\\end{document}")
+        try sourceText.write(to: source, atomically: true, encoding: .utf8)
+
+        let controller = try ManuscriptWindow(file: source, example: false)
+        controller.showWindow(nil)
+        defer { controller.close() }
+        let window = controller.window!
+        window.setFrame(NSRect(x: 100, y: 100, width: 1200, height: 800), display: true)
+        window.makeKeyAndOrderFront(nil)
+        if ProcessInfo.processInfo.environment["YANYE_TEST_PANE_MOTION"] == "1" {
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        for _ in 0..<100 where controller.model.preview?.window == nil {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let model = controller.model
+        guard let preview = model.preview else {
+            preconditionFailure("Expected PaperView preview")
+        }
+
+        func writePDF(_ pageCount: Int, tag: String) throws -> Data {
+            let data = NSMutableData()
+            var media = CGRect(x: 0, y: 0, width: 595, height: 842)
+            let consumer = CGDataConsumer(data: data)!
+            let context = CGContext(consumer: consumer, mediaBox: &media, nil)!
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+            for pageNumber in 1...pageCount {
+                context.beginPDFPage(nil)
+                ("Page \(pageNumber) (\(tag))" as NSString).draw(at: CGPoint(x: 80, y: 700),
+                    withAttributes: [.font: NSFont.systemFont(ofSize: 28)])
+                context.endPDFPage()
+            }
+            NSGraphicsContext.restoreGraphicsState()
+            context.closePDF()
+            let result = data as Data
+            try result.write(to: pdf, options: .atomic)
+            return result
+        }
+
+        func waitForPreview(_ data: Data, pages: Int) async throws {
+            for _ in 0..<120 {
+                if model.pdfData == data, preview.loadedPreviewRevision == model.pdfRevision,
+                   model.pageCount == pages, preview.document?.pageCount == pages { return }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            preconditionFailure("Expected the revised PDF and \(pages) pages in the indicator, got \(model.pageCount)")
+        }
+
+        try await waitForPreview(writePDF(32, tag: "v1"), pages: 32)
+        precondition(model.page == 1 && model.pageCount == 32, "Expected 1/32, got \(model.page)/\(model.pageCount)")
+
+        for _ in 0..<4 { preview.changeZoom(increase: true) }
+        try await Task.sleep(for: .milliseconds(120))
+        let docView = preview.documentView!
+        let scroll = docView.enclosingScrollView!
+        let clip = scroll.contentView
+
+        for frac in [0.15, 0.45, 0.75, 0.98] {
+            let y = (docView.frame.height - clip.bounds.height) * frac
+            clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: y))
+            scroll.reflectScrolledClipView(clip)
+            try await Task.sleep(for: .milliseconds(120))
+            let expected = max(1, min(32, Int((frac * 31).rounded()) + 1))
+            precondition(abs(model.page - expected) <= 2,
+                         "Expected scrolled page near \(expected) at \(frac), got \(model.page)")
+        }
+
+        let targetY24 = (docView.frame.height - clip.bounds.height) * 0.74
+        clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: targetY24))
+        scroll.reflectScrolledClipView(clip)
+        try await Task.sleep(for: .milliseconds(120))
+        let pageBeforeNext = model.page
+        precondition(pageBeforeNext >= 20, "Expected scrolled page >= 20, got \(pageBeforeNext)")
+
+        preview.goToNextPage(nil)
+        try await Task.sleep(for: .milliseconds(120))
+        precondition(model.page == pageBeforeNext + 1, "goToNextPage must advance from \(pageBeforeNext), got \(model.page)")
+
+        preview.goToPreviousPage(nil)
+        try await Task.sleep(for: .milliseconds(120))
+        precondition(model.page == pageBeforeNext, "goToPreviousPage must return to \(pageBeforeNext), got \(model.page)")
+
+        try await verifyPaneRoundTrips(controller, preview: preview, source: source)
+
+        try await waitForPreview(writePDF(33, tag: "v2"), pages: 33)
+        precondition(model.page == pageBeforeNext, "Reloading PDF must preserve page \(pageBeforeNext), got \(model.page)")
+
+        try await waitForPreview(writePDF(2, tag: "shorter"), pages: 2)
+        precondition(model.page == 2, "A shorter PDF must clamp the indicator to its last page")
+
+        while preview.scaleFactor > 0.22 { preview.changeZoom(increase: false) }
+        try await Task.sleep(for: .milliseconds(120))
+        precondition(preview.visiblePages.count == 2, "Expected both pages to fit at low zoom")
+        preview.goToPreviousPage(nil)
+        try await Task.sleep(for: .milliseconds(120))
+        precondition(model.page == 1, "Previous page must select page 1 even when both pages are visible, got \(model.page)")
+        preview.goToNextPage(nil)
+        try await Task.sleep(for: .milliseconds(120))
+        precondition(model.page == 2, "Next page must select page 2 even when both pages are visible, got \(model.page)")
+    }
+
+    @MainActor private static func verifyPaneRoundTrips(_ controller: ManuscriptWindow, preview: PaperView,
+                                                       source: URL) async throws {
+        let window = controller.window!
+        let model = controller.model
+        let clip = preview.documentView!.enclosingScrollView!.contentView
+        let editor = model.editor!
+        let selection = editor.selectedRange()
+        let sourceScroll = editor.enclosingScrollView!
+        let sourceClip = sourceScroll.contentView
+        var sourceViewport = sourceClip.bounds
+        sourceViewport.origin.y = 150
+        sourceClip.scroll(to: sourceClip.constrainBoundsRect(sourceViewport).origin)
+        sourceScroll.reflectScrolledClipView(sourceClip)
+
+        func settle() async throws { try await Task.sleep(for: .milliseconds(950)) }
+
+        func paperEdge() -> CGFloat {
+            preview.convert(preview.bounds, to: nil).minX
+        }
+
+        func checkAuditMotion(open: Bool) async throws {
+            let start = paperEdge()
+            var samples = [start]
+            model.showingAcademicAudit = open
+            let clock = ContinuousClock()
+            let deadline = clock.now + .seconds(1)
+            while clock.now < deadline {
+                try await Task.sleep(for: .milliseconds(12))
+                samples.append(paperEdge())
+            }
+            let end = samples.last!
+            precondition(abs(end - start) > 10, "Audit toggle must move the PDF divider in the test window")
+            let direction: CGFloat = end > start ? 1 : -1
+            let animatedSteps = zip(samples, samples.dropFirst()).map { ($1 - $0) * direction }
+            precondition(animatedSteps.allSatisfy { $0 >= -0.5 }, "Audit divider reversed during one transition: \(samples)")
+            if window.isKeyWindow && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                precondition(animatedSteps.filter { $0 > 0.5 }.count >= 4, "Audit divider did not animate through intermediate positions")
+            }
+        }
+
+        struct Viewport {
+            let frame: NSRect
+            let width: CGFloat
+            let scale: CGFloat
+            let page: Int
+            let scroll: NSPoint
+            let sourceY: CGFloat
+        }
+
+        func capture() -> Viewport {
+            Viewport(frame: window.frame, width: preview.frame.width, scale: preview.scaleFactor,
+                     page: model.page, scroll: clip.bounds.origin, sourceY: sourceClip.bounds.minY)
+        }
+
+        func verify(_ expected: Viewport, after operation: String) {
+            let actual = capture()
+            precondition(abs(actual.frame.width - expected.frame.width) < 2, "\(operation) changed window width")
+            precondition(abs(actual.width - expected.width) < 2,
+                         "\(operation) changed PDF pane width from \(expected.width) to \(actual.width)")
+            precondition(abs(actual.scale - expected.scale) < 0.005, "\(operation) changed PDF zoom")
+            precondition(actual.page == expected.page, "\(operation) changed PDF page")
+            precondition(abs(actual.scroll.x - expected.scroll.x) < 3 && abs(actual.scroll.y - expected.scroll.y) < 3,
+                         "\(operation) moved PDF reading position from \(expected.scroll) to \(actual.scroll)")
+            precondition(editor.selectedRange() == selection, "\(operation) changed source selection")
+            precondition(abs(actual.sourceY - expected.sourceY) < 3,
+                         "\(operation) moved source reading position from \(expected.sourceY) to \(actual.sourceY)")
+        }
+
+        func checkSourceWheelResize() async throws {
+            let sourceSlot = sequence(first: editor as NSView, next: { $0.superview }).first {
+                $0.identifier?.rawValue == "WorkspacePane.source"
+            }!
+            let panes = sourceSlot.superview!.nextResponder as! WorkspacePaneController
+            let pointer = sourceSlot.convert(NSPoint(x: 100, y: sourceSlot.bounds.midY), to: nil)
+            let paperPointer = preview.convert(NSPoint(x: 60, y: preview.bounds.midY), to: nil)
+
+            func wheel(_ delta: Int32, flags: CGEventFlags = .maskShift, precise: Bool = false) -> NSEvent {
+                let event = CGEvent(scrollWheelEvent2Source: nil, units: precise ? .pixel : .line,
+                                    wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0)!
+                event.flags = flags
+                return NSEvent(cgEvent: event)!
+            }
+
+            let original = capture()
+            let sourceAnchor = editor.currentPresentation()!.topCharacter!
+            precondition(!panes.resizeSourceForScroll(wheel(1, flags: []), at: pointer))
+            precondition(!panes.resizeSourceForScroll(wheel(1, flags: [.maskShift, .maskCommand]), at: pointer))
+            precondition(!panes.resizeSourceForScroll(wheel(1), at: paperPointer))
+            verify(original, after: "Unclaimed source wheel events")
+
+            precondition(panes.resizeSourceForScroll(wheel(1), at: pointer))
+            try await settle()
+            let resized = capture()
+            precondition(resized.width < original.width - 10, "Shift-wheel must move the source/PDF divider")
+            // Text wrapping may change the scroll offset while the same source text stays at the top.
+            let layout = editor.layoutManager!
+            let line = layout.lineFragmentRect(forGlyphAt: layout.glyphIndexForCharacter(at: sourceAnchor), effectiveRange: nil)
+            precondition(abs(resized.sourceY - editor.textContainerOrigin.y - line.minY) < line.height,
+                         "Shift-wheel moved the top source text out of its anchored line")
+            verify(Viewport(frame: original.frame, width: resized.width, scale: original.scale,
+                            page: original.page, scroll: original.scroll, sourceY: resized.sourceY),
+                   after: "Shift-wheel with manual PDF zoom")
+
+            model.showingPreview = false
+            try await settle()
+            precondition(!panes.resizeSourceForScroll(wheel(1), at: pointer))
+            model.showingPreview = true
+            try await settle()
+            verify(resized, after: "Restoring the Shift-wheel width")
+
+            precondition(panes.resizeSourceForScroll(wheel(-8, precise: true), at: pointer))
+            precondition(preview.bounds.width > resized.width && preview.bounds.width < original.width)
+            precondition(panes.resizeSourceForScroll(wheel(150), at: pointer))
+            precondition(abs(preview.bounds.width - WorkspacePaneController.Pane.paper.minimumWidth) < 1)
+            precondition(panes.resizeSourceForScroll(wheel(-150), at: pointer))
+            precondition(abs(sourceSlot.bounds.width - WorkspacePaneController.Pane.source.minimumWidth) < 1)
+            let delta = preview.bounds.width - original.width
+            precondition(panes.resizeSourceForScroll(wheel(Int32(delta.rounded()), precise: true), at: pointer))
+            try await settle()
+            sourceClip.scroll(to: NSPoint(x: sourceClip.bounds.minX, y: original.sourceY))
+            sourceScroll.reflectScrolledClipView(sourceClip)
+            verify(original, after: "Restoring the original divider position")
+            print("PASS Shift-wheel resizes the source and PDF panes within their width limits")
+        }
+
+        try await settle()
+        let original = capture()
+        precondition(original.sourceY > 100, "Source fixture must be scrolled away from the beginning")
+        try await checkSourceWheelResize()
+        if ProcessInfo.processInfo.environment["YANYE_TEST_PANE_MOTION"] == "1" {
+            precondition(window.isKeyWindow && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+                         "Foreground motion check requires a key window with Reduce Motion off")
+        }
+        try await checkAuditMotion(open: true)
+        try await checkAuditMotion(open: false)
+        verify(original, after: "Audit round trip")
+        for visibility in [\Workspace.showingOutline, \Workspace.showingPreview] {
+            model[keyPath: visibility].toggle()
+            try await settle()
+            model[keyPath: visibility].toggle()
+            try await settle()
+            verify(original, after: "Pane round trip (\(visibility))")
+        }
+
+        model.gitDiffPresentation = GitDiffPresentation(id: "test", title: "main.tex", badge: "M",
+            source: .workingFile(.init(id: "test", path: "main.tex", originalPath: nil, url: source,
+                                       status: .modified, isStaged: false)),
+            oldTitle: "Before", newTitle: "After", sideBySide: .empty, note: nil, commitFiles: [], selectedCommitFileIndex: 0)
+        try await settle()
+        model.dismissGitDiff()
+        try await settle()
+        verify(original, after: "Git diff round trip")
+
+        model.showingAcademicAudit = true
+        try await Task.sleep(for: .milliseconds(45))
+        model.showingAcademicAudit = false
+        try await Task.sleep(for: .milliseconds(45))
+        model.showingOutline = false
+        try await Task.sleep(for: .milliseconds(45))
+        model.showingOutline = true
+        try await settle()
+        verify(original, after: "Rapid pane reversals")
+
+        window.setFrame(NSRect(x: original.frame.minX, y: original.frame.minY, width: 980, height: original.frame.height), display: true)
+        try await settle()
+        let narrow = capture()
+        model.showingAcademicAudit = true
+        try await settle()
+        precondition(window.frame.width > narrow.frame.width, "Narrow window must make space for the inspector")
+        model.showingAcademicAudit = false
+        try await settle()
+        verify(narrow, after: "Narrow window round trip")
+        window.setFrame(original.frame, display: true)
+        try await settle()
+
+        preview.fitWidth()
+        try await settle()
+        let fitted = capture()
+        model.showingAcademicAudit = true
+        try await settle()
+        model.showingAcademicAudit = false
+        try await settle()
+        verify(fitted, after: "Fit-width round trip")
+        // Keep the surrounding reload test at its original reading position and scale.
+        preview.changeZoom(increase: true)
+        preview.scaleFactor = original.scale
+        preview.layoutSubtreeIfNeeded()
+        clip.scroll(to: original.scroll)
+        preview.documentView?.enclosingScrollView?.reflectScrolledClipView(clip)
+        try await settle()
+        print("PASS workspace pane round trips preserve PDF geometry, zoom and reading position")
+    }
+
+    @MainActor private static func makePreview(_ pages: [[String]], lineNumbers: Bool = false) -> PaperView {
         let data = NSMutableData()
         let consumer = CGDataConsumer(data: data)!
         var media = CGRect(x: 0, y: 0, width: 520, height: 420)
@@ -396,8 +864,13 @@ struct PDFForwardSyncTests {
         for lines in pages {
             context.beginPDFPage(nil)
             for (index, line) in lines.enumerated() {
-                (line as NSString).draw(at: CGPoint(x: 30, y: 370 - index * 26),
+                let y = 370 - index * 26
+                (line as NSString).draw(at: CGPoint(x: 30, y: y),
                     withAttributes: [.font: NSFont.systemFont(ofSize: 14)])
+                if lineNumbers {
+                    (String(405 + index) as NSString).draw(at: CGPoint(x: 6, y: y + 2),
+                        withAttributes: [.font: NSFont.systemFont(ofSize: 6)])
+                }
             }
             context.endPDFPage()
         }

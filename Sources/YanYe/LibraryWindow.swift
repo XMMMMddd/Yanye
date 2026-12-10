@@ -12,6 +12,9 @@ final class LibraryWindow: NSWindowController {
         window.title = "文稿导航"
         window.tabbingMode = .disallowed
         window.isReleasedWhenClosed = false
+        if #available(macOS 26.0, *) {
+            window.styleMask.insert(.fullSizeContentView)
+        }
         let view = LibraryView(library: library, open: open, browse: browse, create: create)
             .frame(minWidth: 730, minHeight: 530)
         let host = NSHostingController(rootView: view)
@@ -68,9 +71,10 @@ private struct LibraryView: View {
     private var selectedDocument: URL? { documents.first { $0.id == navigation.selection }?.url }
 
     var body: some View {
-        HStack(spacing: 0) {
+        NavigationSplitView {
             sidebar
-            Divider()
+                .navigationSplitViewColumnWidth(min: 166, ideal: 176, max: 220)
+        } detail: {
             VStack(alignment: .leading, spacing: 0) {
                 header
                 if navigation.section == .templates || (navigation.section == .start && !isSearching) {
@@ -83,8 +87,9 @@ private struct LibraryView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(nsColor: PaperPalette.source))
         }
-        .background(Color(nsColor: PaperPalette.source))
+        .navigationSplitViewStyle(.balanced)
         .tint(Color(nsColor: PaperPalette.accent))
         .onChange(of: navigation.search) { _, _ in navigation.selection = nil }
     }
@@ -103,7 +108,7 @@ private struct LibraryView: View {
 
             ForEach(LibrarySection.allCases) { item in
                 Button {
-                    withAnimation(reduceMotion ? nil : .smooth(duration: 0.2)) {
+                    withAnimation(reduceMotion ? nil : .smooth) {
                         navigation.section = item
                         navigation.search = ""
                         navigation.selection = nil
@@ -129,7 +134,7 @@ private struct LibraryView: View {
             Spacer(minLength: 24)
 
             Button(action: browse) {
-                Label("打开文件…", systemImage: "folder")
+                Label("打开项目或文件…", systemImage: "folder")
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .controlSize(.regular)
@@ -137,9 +142,7 @@ private struct LibraryView: View {
         }
         .padding(15)
         .padding(.top, 9)
-        .frame(width: 172, alignment: .leading)
-        .frame(maxHeight: .infinity)
-        .background { LibrarySidebarGlass() }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private var header: some View {
@@ -149,36 +152,21 @@ private struct LibraryView: View {
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 20)
             if navigation.section != .templates {
-                HStack(spacing: 7) {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundStyle(.secondary).accessibilityHidden(true)
-                    TextField("搜索文稿", text: $navigation.search)
-                        .textFieldStyle(.plain)
-                        .focused($searchFocused)
-                        .accessibilityIdentifier("library-search")
-                        .onSubmit {
-                            if let url = selectedDocument ?? (documents.count == 1 ? documents.first?.url : nil) {
-                                open(url)
-                            }
+                PanelSearchField(prompt: "搜索文稿", text: $navigation.search, focus: $searchFocused)
+                    .accessibilityIdentifier("library-search")
+                    .onSubmit {
+                        if let url = selectedDocument ?? (documents.count == 1 ? documents.first?.url : nil) {
+                            open(url)
                         }
-                    if !navigation.search.isEmpty {
-                        Button("清除搜索", systemImage: "xmark.circle.fill") { navigation.search = "" }
-                            .labelStyle(.iconOnly)
-                            .buttonStyle(.plain)
-                            .foregroundStyle(.secondary)
                     }
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .frame(width: 210)
-                .yanyeGlassSurface(in: Capsule(), interactive: true)
-                .background {
-                    Button("聚焦搜索") { searchFocused = true }
-                        .keyboardShortcut("f", modifiers: .command)
-                        .frame(width: 0, height: 0)
-                        .opacity(0)
-                        .accessibilityHidden(true)
-                }
+                    .frame(width: 210)
+                    .background {
+                        Button("聚焦搜索") { searchFocused = true }
+                            .keyboardShortcut("f", modifiers: .command)
+                            .frame(width: 0, height: 0)
+                            .opacity(0)
+                            .accessibilityHidden(true)
+                    }
             }
         }
         .padding(.horizontal, 26)
@@ -203,10 +191,14 @@ private struct LibraryView: View {
                                 .background(Color(nsColor: PaperPalette.chrome))
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(template.title).font(.system(size: 13, weight: .semibold))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.85)
                                 Text(template.detail).font(.caption).foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 11)
+                            .padding(.horizontal, 8)
                             .padding(.vertical, 9)
                         }
                         .background(Color(nsColor: PaperPalette.floating))
@@ -249,9 +241,9 @@ private struct LibraryView: View {
 
     private var table: some View {
         Table(documents, selection: $navigation.selection) {
-            TableColumn("文稿") { entry in
+            TableColumn("项目或文稿") { entry in
                 HStack(spacing: 9) {
-                    Image(systemName: "doc.text")
+                    Image(systemName: entry.url.hasDirectoryPath ? "folder" : "doc.text")
                         .font(.system(size: 18, weight: .regular))
                         .foregroundStyle(Color(nsColor: PaperPalette.accent))
                         .accessibilityHidden(true)
@@ -309,7 +301,7 @@ private struct LibraryView: View {
     private var footer: some View {
         HStack {
             Spacer()
-            Button("打开所选文稿") {
+            Button("打开所选项目或文稿") {
                 if let selectedDocument { open(selectedDocument) }
             }
             .yanyeProminentGlassButton()
@@ -338,6 +330,12 @@ private struct TemplatePaper: View {
                     .font(.system(size: 16, weight: .light))
                     .foregroundStyle(Color(red: 0.31, green: 0.38, blue: 0.53))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .chinese:
+                previewTitle("中文文稿")
+                previewHeading("1    正文")
+                Text("中文与 English 混排。").font(.system(size: 4.4, design: .serif))
+                Text("a + b = c").font(.system(size: 7, design: .serif)).italic()
+                    .frame(maxWidth: .infinity)
             case .latexCustom:
                 previewTitle("论文标题")
                 previewHeading("摘要")
@@ -379,33 +377,4 @@ private struct TemplatePaper: View {
     private func previewHeading(_ title: String) -> some View {
         Text(title).font(.system(size: 5, weight: .semibold, design: .serif))
     }
-}
-
-private struct LibrarySidebarGlass: View {
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
-    var body: some View {
-        if reduceTransparency {
-            Color(nsColor: PaperPalette.sidebar)
-        } else {
-            ZStack {
-                BehindWindowSidebarMaterial()
-                Color(nsColor: PaperPalette.sidebar)
-                    .opacity(colorScheme == .dark ? 0.24 : 0.34)
-            }
-        }
-    }
-}
-
-private struct BehindWindowSidebarMaterial: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
-        view.material = .sidebar
-        view.blendingMode = .behindWindow
-        view.state = .followsWindowActiveState
-        return view
-    }
-
-    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
 }

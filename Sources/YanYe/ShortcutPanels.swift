@@ -53,6 +53,7 @@ private final class ShortcutFilter: ObservableObject {
 private struct ShortcutPreferences: View {
     @ObservedObject var store: ShortcutStore
     @StateObject private var filter = ShortcutFilter()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var commands: [WritingCommand] {
         let query = filter.query.trimmingCharacters(in: .whitespaces)
@@ -66,12 +67,12 @@ private struct ShortcutPreferences: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            HStack {
-                TextField("搜索命令、分类或快捷键", text: $filter.query)
-                    .textFieldStyle(.roundedBorder)
-                Spacer()
-                Button("导入 VS Code…", action: importFile)
+        VStack(alignment: .leading, spacing: 0) {
+            PaneHeader {
+                PanelSearchField(prompt: "搜索命令或快捷键", text: $filter.query)
+                    .frame(maxWidth: 290)
+                Spacer(minLength: 4)
+                Button("导入 VS Code…", systemImage: "square.and.arrow.down", action: importFile)
                     .disabled(store.recording != nil)
                 Button("恢复默认") { store.reset() }
                     .disabled(store.recording != nil)
@@ -86,17 +87,20 @@ private struct ShortcutPreferences: View {
                     Button("取消") { store.recording = nil; store.captured = []; store.message = nil }
                     Button("保存") { store.set(command, sequence: store.captured) }
                         .disabled(store.captured.isEmpty)
-                        .buttonStyle(.borderedProminent)
+                        .yanyeProminentGlassButton()
                 }
                 .padding(10)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                .background(Color(nsColor: PaperPalette.activeRow), in: RoundedRectangle(cornerRadius: 8))
+                .padding(.horizontal, 12)
+                .padding(.top, 8)
             } else if let source = store.discovered {
                 Text("默认键位来自 \(source)")
                     .font(.callout)
                     .foregroundStyle(.secondary)
+                    .padding(12)
             }
             if let message = store.message {
-                Text(message).font(.callout).foregroundStyle(.secondary)
+                Text(message).font(.callout).foregroundStyle(.secondary).padding(12)
             }
             List {
                 ForEach(["文件", "源稿编辑", "排版与预览", "LaTeX 写作", "窗口"], id: \.self) { group in
@@ -109,13 +113,17 @@ private struct ShortcutPreferences: View {
                 }
             }
             .listStyle(.inset)
+            .scrollContentBackground(.hidden)
+            .yanyeSoftTopScrollEdge()
             .overlay {
                 if commands.isEmpty {
-                    Text("没有匹配的命令").foregroundStyle(.secondary)
+                    ContentUnavailableView("没有匹配的命令", systemImage: "magnifyingglass")
                 }
             }
         }
-        .padding(16)
+        .background(Color(nsColor: PaperPalette.source))
+        .tint(Color(nsColor: PaperPalette.accent))
+        .animation(reduceMotion ? nil : .smooth, value: store.recording)
     }
 
     private func row(_ command: WritingCommand) -> some View {
@@ -206,23 +214,17 @@ final class WritingPicker: NSWindowController, NSSearchFieldDelegate, NSTableVie
         stack.alignment = .width
         stack.spacing = 9
         stack.edgeInsets = NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12)
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency {
-            window.contentView = stack
-        } else {
-            let effect = NSVisualEffectView()
-            effect.material = .popover
-            effect.blendingMode = .behindWindow
-            effect.state = .active
-            stack.translatesAutoresizingMaskIntoConstraints = false
-            effect.addSubview(stack)
-            NSLayoutConstraint.activate([
-                stack.leadingAnchor.constraint(equalTo: effect.leadingAnchor),
-                stack.trailingAnchor.constraint(equalTo: effect.trailingAnchor),
-                stack.topAnchor.constraint(equalTo: effect.topAnchor),
-                stack.bottomAnchor.constraint(equalTo: effect.bottomAnchor)
-            ])
-            window.contentView = effect
-        }
+        let surface = LiquidGlassSurfaceView(cornerRadius: 12, blending: .behindWindow)
+        let container = surface.contentContainer
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: container.topAnchor),
+            stack.bottomAnchor.constraint(equalTo: container.bottomAnchor)
+        ])
+        window.contentView = surface
         window.setContentSize(NSSize(width: 540, height: 320))
         window.initialFirstResponder = input
         if let parent {

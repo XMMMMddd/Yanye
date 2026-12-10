@@ -256,7 +256,7 @@ enum PreviewMacroInline {
 
         let code = map.code
         let text = code as String
-        let excluded = mergedExclusions(in: map, code: code, text: text)
+        let excluded = excludedProseRanges(in: map)
         var exclusionIndex = 0
         var minimumLocation = 0
         var items: [PreviewInlineFormula] = []
@@ -466,7 +466,9 @@ enum PreviewMacroInline {
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    private static func mergedExclusions(in map: TeXMathMap, code: NSString, text: String) -> [NSRange] {
+    static func excludedProseRanges(in map: TeXMathMap) -> [NSRange] {
+        let code = map.code
+        let text = code as String
         var ranges = PreviewMacroSource.definitionRanges(in: text)
         for region in map.regions {
             let end = region.closing.map(NSMaxRange) ?? code.length

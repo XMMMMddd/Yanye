@@ -27,6 +27,7 @@ final class EditorAssistance {
 
     var isSuggesting: Bool { suggestionView.viewIfLoaded?.superview != nil }
     var suggestionsFrame: NSRect? { isSuggesting ? suggestionView.view.frame : nil }
+    var isShowingHelp: Bool { hint.isShown }
     var isInSnippet: Bool { !stops.isEmpty }
     var nextTabStop: Int? { stops.indices.contains(stopIndex + 1) ? stops[stopIndex + 1].first?.location : nil }
 
@@ -78,7 +79,7 @@ final class EditorAssistance {
                 guard edit.offset + edit.length <= stop.length else { continue }
                 let range = NSRange(location: stop.location + edit.offset, length: edit.length)
                 adjustStops(changing: range, by: (edit.text as NSString).length - edit.length, occurrence: occurrence)
-                editor.insertText(edit.text, replacementRange: range)
+                editor.insertLiteralText(edit.text, replacing: range)
             }
             editor.setSelectedRange(selection)
             isInserting = false
@@ -132,11 +133,8 @@ final class EditorAssistance {
         let index = model.completionIndex()
         guard let result = TeXCompletion.suggestions(in: editor.string, cursor: selection.location, index: index),
               !result.suggestions.isEmpty else {
-            dismiss()
-            let source = editor.string as NSString
-            if manual || (selection.location > 0 && [123, 91].contains(source.character(at: selection.location - 1))) {
-                showHelp()
-            }
+            if manual { showHelp() }
+            else { dismiss() }
             return
         }
         if !manual, !isSuggesting, result.suggestions.count == 1,
@@ -156,7 +154,7 @@ final class EditorAssistance {
         }
         positionSuggestions()
         if appearing, isSuggesting {
-            EditorMotion.reveal(suggestionView.view, offset: suggestionsBelow == true ? -4 : 4)
+            EditorMotion.reveal(suggestionView.view, reduceMotion: editor.reduceMotion)
         }
     }
 
@@ -269,35 +267,33 @@ final class EditorAssistance {
         }
     }
 
-    func insertSnippet(_ template: String, replacing range: NSRange) {
+    @discardableResult
+    func insertSnippet(_ template: String, replacing range: NSRange) -> Bool {
         insertSnippet(TeXSnippet(template), replacing: range)
     }
 
-    func insertSnippet(_ parsed: TeXSnippet, replacing range: NSRange) {
-        guard let editor else { return }
+    @discardableResult
+    func insertSnippet(_ parsed: TeXSnippet, replacing range: NSRange) -> Bool {
+        guard let editor else { return false }
         let start = range.location
         dismiss()
         if parsed.groups.isEmpty {
-            editor.breakUndoCoalescing()
-            editor.insertText(parsed.text, replacementRange: range)
-            editor.breakUndoCoalescing()
+            let applied = editor.replace(range, with: parsed.text, reveal: false)
             dismiss()
-            return
+            return applied
         }
         isInserting = true
-        editor.breakUndoCoalescing()
-        editor.insertText(parsed.text, replacementRange: range)
-        editor.breakUndoCoalescing()
+        defer { isInserting = false }
+        guard editor.replace(range, with: parsed.text, reveal: false) else { return false }
         stops = parsed.groups.map { $0.map { NSRange(location: start + $0.location, length: $0.length) } }
         let end = NSRange(location: start + (parsed.text as NSString).length, length: 0)
         if stops.last != [end] {
             stops.append([end])
         }
         stopIndex = 0
-        editor.setSelectedRange(stops[0][0])
+        editor.revealSelection(stops[0][0])
         if stops.count == 1 { stops = [] }
-        editor.scrollRangeToVisible(editor.selectedRange())
-        isInserting = false
+        return true
     }
 
     private func advanceStop(_ direction: Int) -> Bool {
@@ -307,8 +303,7 @@ final class EditorAssistance {
         dismiss()
         isInserting = true
         stopIndex = target
-        editor.setSelectedRange(stops[target][0])
-        editor.scrollRangeToVisible(editor.selectedRange())
+        editor.revealSelection(stops[target][0])
         if target == stops.count - 1 { stops = [] }
         isInserting = false
         return true
@@ -333,14 +328,22 @@ final class EditorAssistance {
         stack.alignment = .leading
         stack.spacing = 6
         stack.edgeInsets = NSEdgeInsets(top: 12, left: 14, bottom: 12, right: 14)
-        primary.preferredMaxLayoutWidth = 310
-        secondary.preferredMaxLayoutWidth = 310
+        func textWidth(_ field: NSTextField) -> CGFloat {
+            let font = field.font ?? NSFont.systemFont(ofSize: NSFont.systemFontSize)
+            return (field.stringValue as NSString).size(withAttributes: [.font: font]).width
+        }
+        let width = min(310, ceil(max(textWidth(primary), textWidth(secondary))))
+        for field in [primary, secondary] {
+            field.preferredMaxLayoutWidth = width
+            field.widthAnchor.constraint(equalToConstant: width).isActive = true
+        }
         let controller = NSViewController()
         controller.view = stack
         hint.contentViewController = controller
         hint.contentSize = stack.fittingSize
         anchor = editor.selectedRange()
         hint.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            && (editor as? ManuscriptTextView)?.reduceMotion != true
         hint.show(relativeTo: rect, of: editor, preferredEdge: .maxY)
         editor.window?.makeFirstResponder(editor)
     }
@@ -399,7 +402,7 @@ private final class SuggestionsView: NSViewController, NSTableViewDataSource, NS
         scroll.drawsBackground = false
         scroll.automaticallyAdjustsContentInsets = false
 
-        let wrapper = LiquidGlassSurfaceView(cornerRadius: 9, blending: .withinWindow, glassTintAlpha: 0.28)
+        let wrapper = LiquidGlassSurfaceView(cornerRadius: 9, blending: .withinWindow)
         wrapper.identifier = NSUserInterfaceItemIdentifier("LaTeXSuggestions")
         let container = wrapper.contentContainer
         container.addSubview(scroll)

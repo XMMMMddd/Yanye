@@ -1,118 +1,38 @@
-# 砚页（YanYe）
+# 砚页 YanYe
 
-> 专为 macOS 打造的原生 LaTeX 写作与数学排版编辑器 —— 轻量、流畅、离线可用。
+砚页是面向论文、学位文稿和数学笔记的原生 macOS LaTeX 编辑器。在同一个窗口里浏览章节、编辑公式、对照排版后的 PDF，也可以用中文模板开始写作。
 
-**砚页**采用 Swift、AppKit、SwiftUI 与 PDFKit 原生构建，将章节大纲与项目文件树、源稿编辑区与真实 PDF 预览整合在一个清晰的三栏工作区中。内置面向学术写作的数学公式就地预览、LaTeX Suite 快捷输入与双向 SyncTeX 定位，同时完整兼容你熟悉的 VS Code / LaTeX Workshop 写作快捷键。
+> [!WARNING]
+> **0.8 是 Beta 测试版，仍可能遇到不稳定或兼容性问题，不建议用于生产环境。** 请用有备份的文稿或项目副本试用。
 
----
+**[下载 0.8 Beta](https://github.com/XMMMMddd/Yanye/releases/tag/v0.8.0-beta)** · [查看更新说明](CHANGELOG.md) · [使用手册](docs/guide.md) · [反馈问题](https://github.com/XMMMMddd/Yanye/issues/new/choose)
 
-## 核心特性
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/workspace-dark.png">
+  <img src="docs/images/workspace-light.png" alt="砚页工作区，左侧显示章节大纲，中间显示含公式的 LaTeX 源稿，右侧显示排版后的 PDF">
+</picture>
 
-- **原生三栏工作区**：左侧支持「大纲」与项目「文件」视图切换；中间为流畅的原生 LaTeX 源稿编辑器；右侧由 PDFKit 实时展示排版结果，并自动统计整份 PDF 的中英文总字数（汉字逐字、其他文字按词统计）。
-- **公式就地渲染与浮动预览**：
-  - 独占行的块公式可在源稿中直接渲染显示，点击展开源码并在下方同步预览，离开后自动收起；
-  - 光标进入行内或块公式时自动弹出紧凑浮动公式预览，离线使用 [KaTeX 0.19.1](https://github.com/KaTeX/KaTeX/releases/tag/v0.19.1) 渲染，并自动读取文稿及引用文件中的 `\newcommand`、`\DeclareMathOperator` 等自定义宏。
-- **高效数学输入**：内置 272 条参考 [Obsidian LaTeX Suite](https://github.com/artisticat1/obsidian-latex-suite) 的数学输入规则（如 `mk`、`dm`、`//`、`@a`、`pmat` 等），支持可视化试运行、自定义规则、以及按正文/行内公式/块公式/特定环境（如 `align`、`proof`）精确生效。
-- **智能补全与结构检查**：输入 `\`、`\begin{`、`\ref{`、`\cite{` 或 `\includegraphics{` 时自动提示语法与参数；同时扫描项目内的自定义命令、环境、标签、BibTeX 文献键和相对文件路径，并实时标示常见花括号与环境配对错误。
-- **多文件项目与双向 SyncTeX**：支持 `% !TEX root = ../main.tex` 与 `% !TEX program = ...` 指令，默认使用 `latexmk (XeLaTeX)` 自动处理参考文献与多轮编译，支持源码与 PDF 双向快速定位，失败时可从日志直接跳回报错行。
-- **开箱即用的学术模板**：内置「中文论文模板」（含 `elegantpaper.cls`、`references.bib` 与 `figures/`）、「学术论文」、「数学笔记」和「空白文稿」，无需联网即可创建完整项目。
-- **贴合 macOS 的视觉与键位体验**：支持浅色 / 深色 / 跟随系统外观，在 macOS 26 Tahoe 上自动呈现原生液态玻璃（Liquid Glass）视觉层次（并完整兼容降低透明度与 macOS 14–15）；支持直接导入本机 VS Code 键位与两段式快捷键。
+## 下载与安装
 
----
+1. 在[发布页](https://github.com/XMMMMddd/Yanye/releases/tag/v0.8.0-beta)的 **Assets** 下载 Apple 芯片（M 系列，`arm64`）版 DMG。应用的最低系统版本为 **macOS 14 Sonoma**，本次 Beta 在 Apple 芯片和 macOS 27.3 上验证。Intel Mac 可尝试[从源码构建](AGENTS.md#构建打包与验证)。
+2. 打开 DMG，把「砚页」拖到「应用程序」。安装包使用临时签名，未经 Apple 公证。从可信的 GitHub 发布页下载后，如果 macOS 拦截首次打开，可到「系统设置 → 隐私与安全性」查看该应用的「仍要打开」选项。
+3. 源稿编辑和公式预览可离线使用。要编译 PDF，请安装 [MacTeX](https://www.tug.org/mactex/) 或 [BasicTeX](https://www.tug.org/mactex/morepackages.html)。默认排版方案需要 `latexmk` 和 `xelatex`。BasicTeX 可能需要另装工具及模板依赖的宏包。
 
-## 系统要求与安装
+## 第一次使用
 
-### 系统要求
+1. 在文稿导航里新建「中文基础文稿」「中文论文模板」或「数学笔记」，也可以按 `⌘O` 打开已有的 `.tex` 文件或项目文件夹。
+2. 在正文输入 `mk` 或 `dm` 插入行内或独立公式。输入 `\` 开始命令补全，按 `Tab` 跳到下一个参数。
+3. 点击工具栏「排版」或按 `⇧⌘↩`。用 `⌥⌘W` 从源稿跳到 PDF 对应位置，双击 PDF 正文可跳回源稿，按 `⌘E` 导出 PDF。
 
-- **系统版本**：macOS 14.0（Sonoma）或更新版本（支持 Apple Silicon 与 Intel）
-- **TeX 排版环境**：编辑源码与数学预览完全离线运行；如需编译生成 PDF，请确保本机已安装任意 TeX 发行版（推荐 [MacTeX](https://www.tug.org/mactex/) 或 [BasicTeX](https://www.tug.org/mactex/morepackages.html)）。砚页会自动在 `/opt/homebrew/bin` 与 `/Library/TeX/texbin` 中查找 `latexmk`、`xelatex` 等工具。
+## 写作功能
 
-### 安装方式
+- **公式就地预览**。用离线 KaTeX 渲染行内和独立公式。点击独立公式可以展开源码，输入规则可编辑，也支持括号配对着色和常用数学片段。
+- **多文件项目**。在大纲、文件和 Git 视图之间切换。项目可记住活动文件、书签、折叠和阅读位置，也可以比较、暂存和提交 Git 改动。
+- **源码与 PDF 对照**。支持双向 SyncTeX、PDF 字数统计及编译错误行定位。按住 Shift 在源稿栏滚动可调整分栏宽度。
+- **可选的学术检查和 AI**。使用 ScholarWrite 生成可回到原文的审阅结果，连接 Magpie 后可对选区润色、翻译、接写和推导。`yanye` CLI 和 MCP 也可连接外部 AI 工具。设置方法见[使用手册](docs/guide.md#学术检查与-ai)。
 
-1. **下载安装包（推荐）**：前往 [GitHub Releases](https://github.com/XMMMMddd/Yanye/releases) 下载最新的 `.dmg` 镜像，打开后将「砚页」拖入「应用程序」文件夹即可。
-2. **从源码构建**：参阅下方 [本地构建](#本地构建) 章节。
+## 反馈与贡献
 
----
+欢迎报告崩溃、排版异常和编辑问题。请附砚页版本、macOS 版本、芯片型号及复现步骤。排版问题请尽量提供可分享的最小 `.tex` 示例和日志。 [提交问题](https://github.com/XMMMMddd/Yanye/issues/new/choose)
 
-## 快速上手
-
-1. **新建或打开文稿**：打开「砚页」后会进入文稿导航窗口。你可以从「模板」中一键创建「中文论文模板」或「学术论文 / 数学笔记」，也可以按 `⌘O` 打开已有项目的 `.tex` 主文件，或按 `⌘N` 新建空白文稿。
-2. **流畅编写与数学输入**：在正文输入 `mk` 快速插入行内公式 `$...$`，输入 `dm` 插入块公式；遇到 `\` 命令时用 `Tab` / `Return` 采纳补全并跳转占位参数。
-3. **排版与双向跳转**：按 `⌘⇧↩`（或点击工具栏「排版」）编译生成 PDF。在源稿按 `⌘⌥W` 可定位到 PDF 对应位置；双击 PDF 正文（或按住 `⌘` 单击）即可跳回源稿对应行。
-4. **导出成果**：排版完成后，按 `⌘E` 即可将 PDF 导出到指定位置。
-
----
-
-## 常用功能与快捷键
-
-### 写作与排版
-
-| 功能 | 快捷键 / 操作 |
-| --- | --- |
-| 新建 / 打开 / 保存 / 导出 PDF | `⌘N` / `⌘O` / `⌘S` / `⌘E` |
-| 排版并刷新 PDF | `⌘⇧↩`、`⌘⇧L`、`⌘⌥B` 或工具栏「排版」 |
-| 选择排版方案 | `⌘⌥⇧L` |
-| 从源稿定位到 PDF | `⌘⌥W`（或 `⌘⌥J`） |
-| 从 PDF 定位到源稿 | 双击 PDF 正文，或按住 `⌘` 点击 |
-| 显示 / 隐藏文稿导航栏 | `⌘B`（或点击工具栏左侧边栏图标） |
-| 快速打开项目文件 / 命令面板 | `⌘P` / `⌘⇧P` |
-| 查找 / 替换 / 跳转行 | `⌘F` / `⌘⌥F` / `⌃G` |
-| 切换行注释 / 格式化源码 | `⌥C` / `⌥⇧F`（需本机 `latexindent`） |
-| 表格插入换行与 `&` | `⌘↩` |
-| 用 `\textbf{}` 包裹选区 | 先按 `⌘L`，再按 `⌘B` |
-| 打开 LaTeX 输入规则 | `⌘,`（菜单栏「砚页 → LaTeX 输入规则」） |
-| 打开键盘快捷键设置 | 先按 `⌘K`，再按 `⌘S` |
-| 查看排版日志 / 清理构建缓存 | `⌘⌥⇧O` / `⌘⌥C` |
-| 调整源稿字号 | 点击源稿栏字号，或 `⌘⌥=` / `⌘⌥-` / `⌘⌥0` |
-
-> **小提示**：首次启动时，砚页会自动读取本机 VS Code 的全局 `keybindings.json` 与 `LaTeX` 配置档并映射支持的操作；你也可以在「快捷键设置」中搜索命令、录制单键或两段式快捷键，或重新导入其他键位文件。
-
-### 数学输入速查
-
-| 输入 | 效果 | 说明 |
-| --- | --- | --- |
-| `mk` / `dm` | `$ $` / `$$ ... $$` | 插入行内或块级数学公式；在空公式内按 `⌫` 可成对删除定界符 |
-| `@a` / `@t` | `\alpha` / `\theta` | 希腊字母速记（更多映射可在 `⌘,` 中查看） |
-| `xsr` / `xcb` / `_` | `^{2}` / `^{3}` / `_{}` | 快速输入上下标模板 |
-| `sq` / `//` | `\sqrt{}` / `\frac{}{}` | 插入根号或分式，按 `Tab` 切换参数 |
-| `x/y` 后按 `Tab` | `\frac{x}{y}` | 将光标前的表达式直接排成分式 |
-| `par` 后按 `Tab` | `\frac{\partial }{\partial }` | 插入偏导数模板 |
-| `dint` / `pmat` / `iden3` | 定积分 / 括号矩阵 / 三阶单位阵 | 常用算子与矩阵快速生成 |
-| `Tab` / `↩`（对齐环境内） | 插入 `&` / `\\` 并换行 | 在 `align`、`align*`、`aligned` 等环境中自动对齐辅助 |
-
----
-
-## 进阶说明
-
-- **多文件与编译指令**：在子文件顶部写 `% !TEX root = ../main.tex` 可关联主文件；支持 `% !TEX program = pdflatex`、`xelatex`、`lualatex` 等常见指令。在工具栏「排版方案」中也可手动切换 `latexmk`（支持 pdfLaTeX / XeLaTeX / LuaLaTeX）、单次 `XeLaTeX` 或 `XeLaTeX → Biber → XeLaTeX → XeLaTeX`。
-- **补全与提示快捷键**：默认使用 `⌃Space` 触发补全、`⌘⇧Space` 查看参数提示。若与系统输入法快捷键冲突，可在「快捷键设置」中修改或通过菜单栏「编辑」调用。
-- **外观与字号**：默认跟随 macOS 系统深浅外观，也可在菜单栏「显示 → 外观」单独指定浅色或深色模式。
-
----
-
-## 本地构建
-
-确保已安装 **Xcode** 或 **Apple Command Line Tools**，在仓库根目录执行：
-
-```bash
-# 编译并生成应用到 dist/砚页.app
-./build.sh
-
-# 编译并同时打包 DMG 安装镜像到 dist/
-./build.sh --dmg
-```
-
-### 运行测试
-
-```bash
-for t in Tests/run-*.sh; do "$t"; done
-```
-
----
-
-## 开源许可与致谢
-
-- 源码与图标基于 [MIT 许可证](LICENSE) 开源。
-- 数学公式离线渲染由 [KaTeX 0.19.1](Sources/YanYe/Resources/MathPreview/LICENSE) 提供支持。
-- 数学片段输入习惯参考 [Obsidian LaTeX Suite](https://github.com/artisticat1/obsidian-latex-suite)。
-- 内置中文论文模板来自 [latexcustom（版本 61b17b0）](https://gitee.com/jiahaomai152XMMMM/latexcustom/tree/61b17b0d6cadfa64e2601738913c2455383c42ab/)。
+构建、测试和源码入口见[开发文档](AGENTS.md)。砚页源码与图标自 0.8 起采用 [Apache License 2.0](LICENSE)。随附的 KaTeX、字体、数学输入规则、模板组件和 ScholarWrite 见[授权与致谢](NOTICE)。

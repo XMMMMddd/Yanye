@@ -2,13 +2,14 @@ import AppKit
 import SwiftUI
 
 enum ManuscriptTemplate: String, CaseIterable, Identifiable {
-    case blank, latexCustom, article, notes
+    case blank, chinese, latexCustom, article, notes
 
     var id: Self { self }
 
     var title: String {
         switch self {
         case .blank: "空白文稿"
+        case .chinese: "中文基础文稿"
         case .latexCustom: "中文论文模板"
         case .article: "学术论文"
         case .notes: "数学笔记"
@@ -18,6 +19,7 @@ enum ManuscriptTemplate: String, CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .blank: "基础 LaTeX 结构"
+        case .chinese: "中文排版 · 单文件"
         case .latexCustom: "医学与生物统计"
         case .article: "摘要、方法和结果"
         case .notes: "定义、定理和证明"
@@ -27,6 +29,29 @@ enum ManuscriptTemplate: String, CaseIterable, Identifiable {
     var source: String? {
         switch self {
         case .blank, .latexCustom: nil
+        case .chinese:
+            #"""
+            % !TEX program = xelatex
+            \documentclass[UTF8,a4paper,fontset=fandol]{ctexart}
+            \usepackage{amsmath}
+
+            \title{中文文稿}
+            \author{}
+            \date{}
+
+            \begin{document}
+            \maketitle
+
+            \section{正文}
+            在这里写下正文。可以在同一段中混排中文、English 和行内公式 \(a+b=c\)。
+
+            这是一个独立的公式：
+            \[
+                \frac{a}{b} = c.
+            \]
+
+            \end{document}
+            """#
         case .article:
             #"""
             \documentclass[11pt,a4paper]{article}
@@ -146,8 +171,12 @@ final class DocumentLibrary: ObservableObject {
     func noteOpened(_ url: URL) {
         let url = url.standardizedFileURL
         var updated = entries
-        let earlier = updated.firstIndex { $0.url == url }.map { updated.remove(at: $0) }
-        updated.insert(Entry(url: url, lastOpened: Date(), isFavorite: earlier?.isFavorite ?? false), at: 0)
+        let matches = updated.filter { entry in
+            entry.url == url || (url.hasDirectoryPath && WorkspaceProject.containing(entry.url)?.directory == url)
+        }
+        let matchingURLs = Set(matches.map(\.url))
+        updated.removeAll { matchingURLs.contains($0.url) }
+        updated.insert(Entry(url: url, lastOpened: Date(), isFavorite: matches.contains(where: \.isFavorite)), at: 0)
         entries = Array(updated.prefix(Self.recentLimit)) + updated.dropFirst(Self.recentLimit).filter(\.isFavorite)
         persist()
     }
