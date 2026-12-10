@@ -85,8 +85,10 @@ struct CompiledMathSnippet {
         rule.modes.contains(scope.mode) && (environments.isEmpty || !environments.isDisjoint(with: scope.environments))
     }
 
-    func match(in input: NSString, selection: NSRange, key: String?, scope: SnippetScope) -> SnippetExpansion? {
+    func match(in input: NSString, selection: NSRange, key: String?, scope: SnippetScope,
+               commandAtCaret: String? = nil) -> SnippetExpansion? {
         guard rule.enabled, permits(scope) else { return nil }
+        if let commandAtCaret, rule.trigger != commandAtCaret { return nil }
         if rule.visual {
             guard selection.length > 0, key == rule.trigger else { return nil }
             return SnippetExpansion(range: selection, snippet: TeXSnippet(rule.replacement, suite: true, visual: input.substring(with: selection)))
@@ -150,6 +152,19 @@ struct SnippetScope {
     var environments: Set<String> = []
 }
 
+enum SnippetInput {
+    static func isLiteral(in source: NSString, selection: NSRange, key: String?) -> Bool {
+        guard let key else { return false }
+        let position = selection.length > 0 ? selection.location : selection.location - key.utf16.count
+        return position < 0 || TeXStructure.protectsLiteralInput(key, in: source, at: position)
+    }
+
+    static func tabCommand(in source: NSString, at cursor: Int, key: String?) -> String? {
+        guard key == nil, let start = TeXStructure.controlWordStart(in: source, endingAt: cursor) else { return nil }
+        return source.substring(with: NSRange(location: start, length: cursor - start))
+    }
+}
+
 @MainActor
 final class MathSnippetStore: ObservableObject {
     static let shared = MathSnippetStore()
@@ -201,10 +216,13 @@ final class MathSnippetStore: ObservableObject {
 
     func expansion(in input: NSString, selection: NSRange, key: String?, scope: SnippetScope,
                    longerThan minimum: Int = 0) -> (expansion: SnippetExpansion, rule: MathSnippetRule)? {
+        guard !SnippetInput.isLiteral(in: input, selection: selection, key: key) else { return nil }
+        // A complete, explicit Tab trigger such as \sum can match a command. A suffix cannot.
+        let command = SnippetInput.tabCommand(in: input, at: selection.location, key: key)
         var best: (expansion: SnippetExpansion, rule: MathSnippetRule)?
         for candidate in compiled {
             if let best, candidate.rule.priority < best.rule.priority { break }
-            guard let next = candidate.match(in: input, selection: selection, key: key, scope: scope),
+            guard let next = candidate.match(in: input, selection: selection, key: key, scope: scope, commandAtCaret: command),
                   next.range.length > minimum,
                   next.range.length > (best?.expansion.range.length ?? 0) else { continue }
             best = (next, candidate.rule)

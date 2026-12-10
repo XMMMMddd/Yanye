@@ -1,0 +1,25 @@
+name: 报告问题
+description: 报告砚页崩溃、编辑异常或排版问题
+body:
+  - type: input
+    id: environment
+    attributes:
+      label: 运行环境
+      description: 请填写砚页版本、macOS 版本和芯片型号。如与排版有关，也请注明 TeX 发行版和排版方案。
+      placeholder: 0.8 Beta，macOS 26，Apple M 系列，MacTeX / XeLaTeX
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 从打开文稿开始，描述触发问题所需的步骤。
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: 实际表现与预期
+      description: 可以附截图、排版日志、崩溃报告或可分享的最小 LaTeX 示例。请先移除私密内容。
+    validations:
+      required: true

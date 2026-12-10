@@ -78,15 +78,35 @@ fileprivate struct TeXBuildCache {
     let directory: URL
     private let lockFile: URL
 
-    init(source: URL, engine: TeXEngine) throws {
+    init(source: URL, recipe: TeXRecipe, project: WorkspaceProject?) throws {
         let manager = FileManager.default
-        let caches = try manager.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-        let builds = caches.appendingPathComponent("app.yanye.mac/Typesetting-v1", isDirectory: true)
-        let key = SHA256.hash(data: Data((engine.rawValue + "\n" + source.path).utf8))
-            .map { String(format: "%02x", $0) }.joined()
+        let builds: URL
+        let identity: String
+        if let project, let path = project.path(for: source) {
+            try project.validateMetadata()
+            builds = project.buildDirectory
+            identity = Self.identity(for: path, recipe: recipe)
+        } else {
+            let caches = try manager.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            builds = caches.appendingPathComponent("app.yanye.mac/Typesetting-v1", isDirectory: true)
+            identity = recipe.engine.rawValue + "\n" + source.path
+        }
+        let key = Self.key(for: identity)
         try manager.createDirectory(at: builds, withIntermediateDirectories: true)
         directory = builds.appendingPathComponent(key, isDirectory: true)
         lockFile = builds.appendingPathComponent(key + ".lock")
+    }
+
+    static func projectPDF(source: URL, recipe: TeXRecipe, project: WorkspaceProject) -> URL? {
+        guard let path = project.path(for: source), (try? project.validateMetadata()) != nil else { return nil }
+        let directory = project.buildDirectory.appendingPathComponent(key(for: identity(for: path, recipe: recipe)), isDirectory: true)
+        return directory.appendingPathComponent(source.deletingPathExtension().lastPathComponent).appendingPathExtension("pdf")
+    }
+
+    private static func identity(for path: String, recipe: TeXRecipe) -> String { recipe.title + "\n" + path }
+
+    private static func key(for identity: String) -> String {
+        SHA256.hash(data: Data(identity.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
     func withLock<T>(wait: Bool = true, _ work: () throws -> T) throws -> T {
@@ -134,6 +154,32 @@ struct SyncTeXDocument: Equatable, Sendable {
 struct BuildResult {
     let product: BuildProduct?
     let log: String
+    var diagnostic: TeXBuildDiagnostic? = nil
+}
+
+struct TeXBuildDiagnostic: Equatable {
+    let file: URL?
+    let line: Int
+    let message: String
+    let sourceFingerprint: Data
+
+    private static let location = try! NSRegularExpression(pattern: #"^(.+\.(?:tex|sty|cls|ltx|bib|bbl)):(\d+):\s*(.+)$"#, options: .caseInsensitive)
+
+    static func first(in log: String, root: URL, temporarySource: String?) -> Self? {
+        for row in log.components(separatedBy: .newlines) {
+            let row = row.trimmingCharacters(in: .whitespaces)
+            let input = row as NSString
+            guard let match = location.firstMatch(in: row, range: NSRange(location: 0, length: input.length)),
+                  let line = Int(input.substring(with: match.range(at: 2))), line > 0 else { continue }
+            let url = URL(fileURLWithPath: input.substring(with: match.range(at: 1)), relativeTo: root.deletingLastPathComponent())
+                .standardizedFileURL.resolvingSymlinksInPath()
+            let temporary = temporarySource != nil && url == root.resolvingSymlinksInPath()
+            guard let source = temporary ? temporarySource : try? String(contentsOf: url, encoding: .utf8) else { continue }
+            let message = input.substring(with: match.range(at: 3))
+            return Self(file: temporary ? nil : url, line: line, message: message, sourceFingerprint: EditorSession.fingerprint(source))
+        }
+        return nil
+    }
 }
 
 enum Typesetter {
@@ -148,7 +194,7 @@ enum Typesetter {
             .first { fileManager.isExecutableFile(atPath: $0.path) }
     }
 
-    static func compile(source: String, file: URL?, recipe: TeXRecipe) -> BuildResult {
+    static func compile(source: String, file: URL?, recipe: TeXRecipe, project: WorkspaceProject? = nil) -> BuildResult {
         let directory = fileManager.temporaryDirectory.appendingPathComponent("YanYe-\(UUID().uuidString)", isDirectory: true)
         var keepOutput = false
         defer {
@@ -166,9 +212,16 @@ enum Typesetter {
                 root = directory.appendingPathComponent("manuscript.tex")
                 try source.write(to: root, atomically: true, encoding: .utf8)
             }
-            let result: BuildResult
-            if file != nil, case .latexmk(let engine) = recipe,
-               let cache = try? TeXBuildCache(source: root, engine: engine) {
+            var result: BuildResult
+            let cache: TeXBuildCache?
+            if file != nil, let project, project.path(for: root) != nil {
+                cache = try TeXBuildCache(source: root, recipe: recipe, project: project)
+            } else if file != nil, case .latexmk = recipe {
+                cache = try? TeXBuildCache(source: root, recipe: recipe, project: nil)
+            } else {
+                cache = nil
+            }
+            if let cache {
                 result = try cache.withLock {
                     try fileManager.createDirectory(at: cache.directory, withIntermediateDirectories: true)
                     let built = build(root: root, recipe: recipe, in: cache.directory, publishingTo: directory, cache: cache)
@@ -180,10 +233,17 @@ enum Typesetter {
                 result = build(root: root, recipe: recipe, in: directory, publishingTo: directory, cache: nil)
             }
             keepOutput = result.product != nil
+            if !keepOutput {
+                result.diagnostic = TeXBuildDiagnostic.first(in: result.log, root: root, temporarySource: file == nil ? source : nil)
+            }
             return result
         } catch {
             return BuildResult(product: nil, log: error.localizedDescription)
         }
+    }
+
+    static func projectPDFs(source: URL, project: WorkspaceProject) -> [URL] {
+        TeXRecipe.options.compactMap { TeXBuildCache.projectPDF(source: source, recipe: $0, project: project) }
     }
 
     private static func build(root: URL, recipe: TeXRecipe, in directory: URL, publishingTo output: URL,
@@ -254,11 +314,7 @@ enum Typesetter {
 
     static func clearArtifacts(for product: BuildProduct) throws {
         if let cache = product.cache {
-            try cache.withLock(wait: false) {
-                if fileManager.fileExists(atPath: cache.directory.path) {
-                    try fileManager.removeItem(at: cache.directory)
-                }
-            }
+            try clearCache(cache)
             return
         }
         let outputs = try fileManager.contentsOfDirectory(at: product.directory, includingPropertiesForKeys: nil)
@@ -267,6 +323,33 @@ enum Typesetter {
         })
         for file in outputs where !keep.contains(file.resolvingSymlinksInPath().path) {
             try fileManager.removeItem(at: file)
+        }
+    }
+
+    static func clearProjectArtifacts(source: URL, project: WorkspaceProject) throws {
+        guard project.path(for: source) != nil else { return }
+        for recipe in TeXRecipe.options {
+            let cache = try TeXBuildCache(source: source, recipe: recipe, project: project)
+            guard fileManager.fileExists(atPath: cache.directory.path) else { continue }
+            try cache.withLock(wait: false) {
+                let pdf = cache.directory.appendingPathComponent(source.deletingPathExtension().lastPathComponent)
+                    .appendingPathExtension("pdf")
+                let sync = SyncTeXDocument(pdf: pdf, source: source)
+                let keep = Set(([pdf] + sync.sidecars).map(\.lastPathComponent))
+                for file in try fileManager.contentsOfDirectory(at: cache.directory, includingPropertiesForKeys: nil)
+                    where !keep.contains(file.lastPathComponent) {
+                    try fileManager.removeItem(at: file)
+                }
+            }
+        }
+    }
+
+    private static func clearCache(_ cache: TeXBuildCache) throws {
+        guard fileManager.fileExists(atPath: cache.directory.path) else { return }
+        try cache.withLock(wait: false) {
+            if fileManager.fileExists(atPath: cache.directory.path) {
+                try fileManager.removeItem(at: cache.directory)
+            }
         }
     }
 

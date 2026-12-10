@@ -1,0 +1,317 @@
+{
+  "version": 1,
+  "defaultPreset": "recommended",
+  "categories": [
+    {
+      "id": "structure",
+      "title": "结构与待办"
+    },
+    {
+      "id": "language",
+      "title": "表达与语言"
+    },
+    {
+      "id": "terminology",
+      "title": "术语与缩写"
+    },
+    {
+      "id": "references",
+      "title": "公式与引用"
+    },
+    {
+      "id": "numbers",
+      "title": "数值与表格"
+    },
+    {
+      "id": "journal",
+      "title": "投稿规范"
+    }
+  ],
+  "presets": [
+    {
+      "id": "recommended",
+      "title": "常用体检",
+      "checks": [
+        "unfinished-content",
+        "plain-language",
+        "claim-strength",
+        "terminology-consistency",
+        "abbreviation-first-use",
+        "mathematical-notation",
+        "figure-table",
+        "caption-consistency",
+        "cross-reference",
+        "citation-consistency"
+      ]
+    },
+    {
+      "id": "language",
+      "title": "语言与结构",
+      "checks": [
+        "paragraph-structure",
+        "unfinished-content",
+        "plain-language",
+        "claim-strength",
+        "connective-repetition",
+        "sentence-length",
+        "method-exposition",
+        "noun-chains",
+        "terminology-consistency"
+      ]
+    },
+    {
+      "id": "references",
+      "title": "公式与引用",
+      "checks": [
+        "mathematical-notation",
+        "figure-table",
+        "caption-consistency",
+        "cross-reference",
+        "citation-consistency",
+        "number-reporting",
+        "table-numbers",
+        "journal-conventions"
+      ]
+    },
+    {
+      "id": "submission",
+      "title": "投稿前核对",
+      "checks": [
+        "unfinished-content",
+        "terminology-consistency",
+        "abbreviation-first-use",
+        "figure-table",
+        "caption-consistency",
+        "cross-reference",
+        "citation-consistency",
+        "number-reporting",
+        "table-numbers",
+        "journal-conventions"
+      ]
+    },
+    {
+      "id": "all",
+      "title": "全部检查",
+      "checks": [
+        "paragraph-structure",
+        "unfinished-content",
+        "plain-language",
+        "claim-strength",
+        "connective-repetition",
+        "sentence-length",
+        "method-exposition",
+        "noun-chains",
+        "terminology-consistency",
+        "abbreviation-first-use",
+        "heading-abbreviations",
+        "abbreviation-frequency",
+        "mathematical-notation",
+        "figure-table",
+        "caption-consistency",
+        "cross-reference",
+        "citation-consistency",
+        "number-reporting",
+        "table-numbers",
+        "journal-conventions"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "paragraph-structure",
+      "category": "structure",
+      "title": "段落结构",
+      "summary": "检查过短/过长段落与结构断裂",
+      "references": [
+        "references/review-and-revision.md",
+        "references/sentences-paragraphs-repetition.md"
+      ]
+    },
+    {
+      "id": "unfinished-content",
+      "category": "structure",
+      "title": "未完成标记 / TODO",
+      "summary": "查找 TODO、占位符与待补内容",
+      "references": [
+        "references/review-and-revision.md",
+        "references/sentences-paragraphs-repetition.md"
+      ]
+    },
+    {
+      "id": "plain-language",
+      "category": "language",
+      "title": "套话与晦涩表达",
+      "summary": "提示防御性套话与生硬表达",
+      "references": [
+        "references/sentences-paragraphs-repetition.md",
+        "references/review-and-revision.md"
+      ]
+    },
+    {
+      "id": "claim-strength",
+      "category": "language",
+      "title": "结论强度与绝对化",
+      "summary": "提示过强因果与绝对化措辞",
+      "references": [
+        "references/sentences-paragraphs-repetition.md",
+        "references/review-and-revision.md"
+      ]
+    },
+    {
+      "id": "connective-repetition",
+      "category": "language",
+      "title": "连接词重复",
+      "summary": "检查相邻句连接词重复",
+      "references": [
+        "references/sentences-paragraphs-repetition.md",
+        "references/review-and-revision.md"
+      ]
+    },
+    {
+      "id": "sentence-length",
+      "category": "language",
+      "title": "长句与句段",
+      "summary": "标记过长或碎片化句子",
+      "references": [
+        "references/sentences-paragraphs-repetition.md",
+        "references/review-and-revision.md"
+      ]
+    },
+    {
+      "id": "method-exposition",
+      "category": "language",
+      "title": "方法步骤清晰度",
+      "summary": "检查方法步骤与输入条件交代",
+      "references": [
+        "references/manuscript-and-correspondence.md",
+        "references/review-and-revision.md"
+      ]
+    },
+    {
+      "id": "noun-chains",
+      "category": "language",
+      "title": "长名词串",
+      "summary": "提示可读性较差的长名词短语",
+      "references": [
+        "references/sentences-paragraphs-repetition.md",
+        "references/review-and-revision.md"
+      ]
+    },
+    {
+      "id": "terminology-consistency",
+      "category": "terminology",
+      "title": "术语与概念一致性",
+      "summary": "跨章节核对同一概念是否统一用语，优先采用项目术语库",
+      "references": [
+        "references/language-and-terminology.md"
+      ],
+      "instruction": "在审阅范围内跨章节追踪同一概念，重点比对筛选阈值、检验结果状态、对比方法和样本重叠。每个概念采用一个规范表达，优先沿用项目术语库。报告混用的同义词、近义词或省称时，列出各处原文和文件行号，说明为何指同一对象，并建议统一写法。核对首次定义，保留估计量与估计值等实质区别。",
+      "usesGlossary": true
+    },
+    {
+      "id": "abbreviation-first-use",
+      "category": "terminology",
+      "title": "缩写首次定义",
+      "summary": "检查缩写是否在正文首次出现时展开",
+      "references": [
+        "references/language-and-terminology.md"
+      ]
+    },
+    {
+      "id": "heading-abbreviations",
+      "category": "terminology",
+      "title": "标题中的缩写",
+      "summary": "检查章节标题中的未展开缩写",
+      "references": [
+        "references/language-and-terminology.md"
+      ]
+    },
+    {
+      "id": "abbreviation-frequency",
+      "category": "terminology",
+      "title": "缩写频次",
+      "summary": "统计低频缩写，评估是否需要保留",
+      "references": [
+        "references/language-and-terminology.md"
+      ]
+    },
+    {
+      "id": "mathematical-notation",
+      "category": "references",
+      "title": "数学记号与公式",
+      "summary": "检查公式记号、上下标与常见格式",
+      "references": [
+        "references/results-numbers-notation.md",
+        "references/figures-formulas-citations.md"
+      ]
+    },
+    {
+      "id": "figure-table",
+      "category": "references",
+      "title": "图表标题与引用",
+      "summary": "核对图表编号、标题与正文引用",
+      "references": [
+        "references/figures-formulas-citations.md"
+      ]
+    },
+    {
+      "id": "caption-consistency",
+      "category": "references",
+      "title": "同类图图注一致性",
+      "summary": "对照正文图和补充图的图注模板、分面及图例定义",
+      "references": [
+        "references/figures-formulas-citations.md"
+      ],
+      "instruction": "将正文和补充材料中的同类图成组核对。统一图注的开头结构、分面说明顺序、方法名称、阈值表述和符号、线型、颜色定义。保留各图实际覆盖的范围、阈值及分图内容。报告差异时标出可对照的两幅图及各自位置。"
+    },
+    {
+      "id": "cross-reference",
+      "category": "references",
+      "title": "交叉引用与标签",
+      "summary": "检查 \\label 与 \\ref/\\eqref 配对",
+      "references": [
+        "references/figures-formulas-citations.md"
+      ]
+    },
+    {
+      "id": "citation-consistency",
+      "category": "references",
+      "title": "引文与 BibTeX",
+      "summary": "核对 \\cite 键与 .bib 条目及序号",
+      "references": [
+        "references/figures-formulas-citations.md"
+      ]
+    },
+    {
+      "id": "number-reporting",
+      "category": "numbers",
+      "title": "数值与统计报告",
+      "summary": "检查统计数值、单位与区间写法",
+      "references": [
+        "references/results-numbers-notation.md",
+        "references/figures-formulas-citations.md"
+      ]
+    },
+    {
+      "id": "table-numbers",
+      "category": "numbers",
+      "title": "表格数值",
+      "summary": "核对表格内数值格式与一致性",
+      "references": [
+        "references/results-numbers-notation.md",
+        "references/figures-formulas-citations.md"
+      ]
+    },
+    {
+      "id": "journal-conventions",
+      "category": "journal",
+      "title": "投稿格式规范",
+      "summary": "按目标期刊官网的现行要求核对投稿材料",
+      "references": [
+        "references/journal-submission-conventions.md",
+        "references/layout-and-validation.md"
+      ],
+      "instruction": "确定目标期刊、文章类型和投稿阶段，查阅期刊官网现行的作者指南，并对照编辑本轮要求。核对摘要结构与字数、正文与声明、图表与补充材料及引文格式。给出适用条款和官网链接，无法查证的部分在覆盖说明中列出。"
+    }
+  ]
+}

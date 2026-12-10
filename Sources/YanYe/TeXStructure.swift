@@ -49,6 +49,31 @@ enum TeXStructure {
         maskedSource(text).code
     }
 
+    static func isEscaped(in source: NSString, at offset: Int) -> Bool {
+        var start = offset
+        while start > 0, source.character(at: start - 1) == 92 { start -= 1 }
+        return (offset - start) % 2 == 1
+    }
+
+    static func controlWordStart(in source: NSString, endingAt offset: Int) -> Int? {
+        var start = offset
+        while start > 0, isControlWordLetter(source.character(at: start - 1)) { start -= 1 }
+        guard start > 0, start < offset, source.character(at: start - 1) == 92,
+              !isEscaped(in: source, at: start - 1) else { return nil }
+        return start - 1
+    }
+
+    static func protectsLiteralInput(_ key: String, in source: NSString, at offset: Int) -> Bool {
+        if key == "\\" { return true }
+        if offset > 0, source.character(at: offset - 1) == 92, isEscaped(in: source, at: offset) { return true }
+        guard let first = key.utf16.first, isControlWordLetter(first) else { return false }
+        return controlWordStart(in: source, endingAt: offset) != nil
+    }
+
+    private static func isControlWordLetter(_ character: unichar) -> Bool {
+        character == 64 || UnicodeScalar(character).map(CharacterSet.letters.contains) == true
+    }
+
     static func maskedSource(_ text: String) -> (code: String, ignoredRanges: [NSRange]) {
         let input = NSMutableString(string: text)
         var ranges: [NSRange] = []

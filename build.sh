@@ -11,13 +11,17 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources"
 xcrun swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos14.0" -parse-as-library \
     Sources/YanYe/*.swift -o "$app/Contents/MacOS/YanYe"
 xcrun swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos14.0" \
+    Sources/YanYe/AcademicAudit.swift Sources/YanYe/AcademicReviewProfile.swift Sources/YanYe/ScholarWrite.swift \
     Sources/YanYeCLI/main.swift -o "$app/Contents/Helpers/yanye"
 cp Packaging/Info.plist "$app/Contents/Info.plist"
+cp LICENSE NOTICE "$app/Contents/Resources/"
 cp Sources/YanYe/Resources/Example.tex "$app/Contents/Resources/Example.tex"
 cp Sources/YanYe/Resources/LaTeXSuiteSnippets.json "$app/Contents/Resources/LaTeXSuiteSnippets.json"
+cp Sources/YanYe/Resources/LaTeXSuiteSnippets.LICENSE.txt "$app/Contents/Resources/"
 cp -R Sources/YanYe/Resources/MathPreview "$app/Contents/Resources/"
+cp -R Sources/YanYe/Resources/Fonts "$app/Contents/Resources/"
 cp -R Sources/YanYe/Resources/Templates "$app/Contents/Resources/"
-cp -R Sources/YanYe/Resources/AcademicWritingSkill "$app/Contents/Resources/"
+bash Packaging/stage-academic-writing.sh "$app/Contents/Resources/AcademicWritingSkill"
 cp -R Sources/YanYe/Resources/YanYeSkill "$app/Contents/Resources/"
 
 mkdir "$staging/YanYe.iconset"

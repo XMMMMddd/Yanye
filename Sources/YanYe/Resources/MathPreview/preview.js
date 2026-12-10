@@ -96,7 +96,7 @@ async function renderInSource(formula, dark, size, clear) {
     document.body.append(content);
     try {
         content.getBoundingClientRect();
-        await document.fonts.ready;
+        if (document.fonts.status === "loading") await document.fonts.ready;
         if (generation !== sourceRender) return null;
         content.removeAttribute("style");
         host.replaceChildren(content);

@@ -35,7 +35,7 @@ struct PDFSyncText {
     private static let nonWhitespace = CharacterSet.whitespacesAndNewlines.inverted
 
     struct PageText {
-        fileprivate let text: NSString
+        let text: NSString
         fileprivate let tokens: [Token]
 
         init(_ text: String) {
@@ -164,7 +164,7 @@ struct PDFSyncText {
 
         private func bestMatch(in tokens: [Token], near line: NSRange, candidates: NSRange, text: NSString,
                                requiresLiteral: Bool = false) -> SourceMatch? {
-            var ranked: [(token: Token, score: Int)] = []
+            var matches: [(token: Token, formulaWord: Token?, score: Int)] = []
             for index in tokens.indices {
                 let token = tokens[index]
                 guard !token.display, NSIntersectionRange(token.range, candidates).length > 0,
@@ -179,13 +179,16 @@ struct PDFSyncText {
                 // SyncTeX gives the locality. Crossing its line requires stronger text evidence.
                 let minimum = onLine ? (token.value == nil ? 6 : 2) : 12
                 guard evidence >= minimum else { continue }
-                ranked.append((token, evidence + (onLine ? 2 : 0)))
+                matches.append((token, formulaWord, evidence + (onLine ? 2 : 0)))
             }
-            ranked.sort { $0.score > $1.score }
+            // Repeated anchors can make an inferred span cover neighboring prose.
+            // Prefer candidates that actually contain the clicked word or number.
+            let exact = matches.filter { $0.token.value != nil || $0.formulaWord != nil }
+            let ranked = (exact.isEmpty ? matches : exact).sorted { $0.score > $1.score }
             guard let best = ranked.first,
                   ranked.dropFirst().first.map({ best.score - $0.score >= 2 }) ?? true else { return nil }
             if let body = best.token.body {
-                if let word = word(in: body, text: text) {
+                if let word = best.formulaWord {
                     return SourceMatch(caret: word.range.location, range: word.range)
                 }
                 let first = text.rangeOfCharacter(from: PDFSyncText.nonWhitespace, options: [], range: body)

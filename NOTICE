@@ -1,0 +1,18 @@
+YanYe (砚页)
+Copyright 2026 YanYe contributors
+
+YanYe is distributed under the Apache License, Version 2.0.
+Earlier releases were distributed under the MIT License.
+
+Bundled components carry their own notices and license terms:
+
+- KaTeX and its fonts: Sources/YanYe/Resources/MathPreview/LICENSE and fonts/.
+- Allo fonts: Sources/YanYe/Resources/Fonts/Allo/OFL.txt.
+- Mathematical input rules adapted from Obsidian LaTeX Suite:
+  Sources/YanYe/Resources/LaTeXSuiteSnippets.LICENSE.txt.
+- The latexcustom template includes a modified ElegantPaper v0.10 document
+  class under LPPL 1.3c. See ElegantPaper.LICENSE.txt in
+  Sources/YanYe/Resources/Templates/latexcustom/ and the upstream source at
+  https://github.com/ElegantLaTeX/ElegantPaper/tree/v0.10.
+- The bundled ScholarWrite snapshot includes its upstream LICENSE in
+  AcademicWritingSkill/ within the application resources.

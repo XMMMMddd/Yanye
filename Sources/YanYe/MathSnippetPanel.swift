@@ -45,6 +45,7 @@ private final class MathSnippetSettingsState: ObservableObject {
 private struct MathSnippetPreferences: View {
     @ObservedObject var store: MathSnippetStore
     @StateObject private var state: MathSnippetSettingsState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(store: MathSnippetStore) {
         self.store = store
@@ -65,8 +66,7 @@ private struct MathSnippetPreferences: View {
         HSplitView {
             VStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 9) {
-                    TextField("搜索触发词、替换内容或说明", text: $state.query)
-                        .textFieldStyle(.roundedBorder)
+                    PanelSearchField(prompt: "搜索规则", text: $state.query)
                     HStack {
                         Picker("模式", selection: $state.filter) {
                             Text("所有模式").tag(nil as SnippetMode?)
@@ -83,6 +83,7 @@ private struct MathSnippetPreferences: View {
                     }
                 }
                 .padding(12)
+                .background(Color(nsColor: PaperPalette.chrome))
                 Divider()
                 ScrollView {
                     LazyVStack(spacing: 2) {
@@ -117,19 +118,19 @@ private struct MathSnippetPreferences: View {
                     .padding(8)
                 }
                 .background(Color(nsColor: PaperPalette.sidebar))
+                .yanyeSoftTopScrollEdge()
                 .overlay {
                     if visibleRules.isEmpty {
-                        Text("没有匹配的规则").foregroundStyle(.secondary)
+                        ContentUnavailableView("没有匹配的规则", systemImage: "magnifyingglass")
                     }
                 }
-                Divider()
-                HStack {
+                PaneStatusBar {
                     Text("\(visibleRules.count) 条规则")
-                    Spacer()
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
                 }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .padding(10)
+                .animation(reduceMotion ? nil : .smooth, value: visibleRules.count)
             }
             .frame(minWidth: 220, idealWidth: 270, maxWidth: 330)
 
@@ -141,6 +142,7 @@ private struct MathSnippetPreferences: View {
                     .frame(minWidth: 450, maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .tint(Color(nsColor: PaperPalette.accent))
         .onChange(of: state.selection) { _, _ in loadSelection() }
     }
 
@@ -238,8 +240,7 @@ private struct MathSnippetPreferences: View {
                 }
             }
             .formStyle(.grouped)
-            Divider()
-            HStack(spacing: 12) {
+            PaneStatusBar {
                 Toggle("启用", isOn: rule.enabled)
                     .toggleStyle(.switch)
                 if saved != nil {
@@ -258,11 +259,10 @@ private struct MathSnippetPreferences: View {
                     state.drafts.removeValue(forKey: value.id)
                     state.selection = value.id
                 }
-                .buttonStyle(.borderedProminent)
+                .yanyeProminentGlassButton()
                 .keyboardShortcut(.defaultAction)
                 .disabled(value.validationMessage != nil || saved == value)
             }
-            .padding(13)
         }
         .alert("删除这条规则？", isPresented: $state.confirmingRemoval) {
             Button("删除", role: .destructive) {
@@ -301,7 +301,9 @@ private struct MathSnippetPreferences: View {
         let scope = SnippetScope(mode: state.testMode, environments: Set(state.testEnvironment.split(whereSeparator: { $0.isWhitespace || $0 == "," }).map(String.init)))
         let selection = rule.visual ? NSRange(location: 0, length: input.length) : NSRange(location: input.length, length: 0)
         let key = rule.visual ? rule.trigger : (rule.activation == .automatic ? state.testText.last.map(String.init) : nil)
-        guard let match = compiled.match(in: input, selection: selection, key: key, scope: scope) else { return nil }
+        let command = SnippetInput.tabCommand(in: input, at: selection.location, key: key)
+        guard !SnippetInput.isLiteral(in: input, selection: selection, key: key),
+              let match = compiled.match(in: input, selection: selection, key: key, scope: scope, commandAtCaret: command) else { return nil }
         return input.replacingCharacters(in: match.range, with: match.snippet.text)
     }
 }

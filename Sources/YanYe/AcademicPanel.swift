@@ -16,15 +16,11 @@ struct AcademicAuditView: View {
     @ObservedObject var model: Workspace
     @StateObject private var uiState = AcademicPanelState()
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var dark: Bool { colorScheme == .dark }
-    private var primaryActionFill: Color {
-        dark ? Color(red: 0.29, green: 0.41, blue: 0.67) : Color(red: 0.25, green: 0.37, blue: 0.60)
-    }
 
     private var glossaries: [URL] {
-        AcademicSkillManager.discoveredGlossaries(in: model.projectDirectory)
+        AcademicSkillManager.discoveredGlossaries(in: model.academicSkillProjectDirectory)
     }
 
     private var filteredFindings: [AcademicFinding] {
@@ -35,7 +31,8 @@ struct AcademicAuditView: View {
             finding.message.localizedCaseInsensitiveContains(query) ||
             finding.excerpt.localizedCaseInsensitiveContains(query) ||
             finding.kind.localizedCaseInsensitiveContains(query) ||
-            finding.check.title.localizedCaseInsensitiveContains(query) ||
+            model.academicCheckTitle(finding.check).localizedCaseInsensitiveContains(query) ||
+            finding.check.localizedCaseInsensitiveContains(query) ||
             finding.fileName.localizedCaseInsensitiveContains(query)
         }
     }
@@ -46,70 +43,39 @@ struct AcademicAuditView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     skillSection
-                    sectionDivider
+                    Divider()
                     runnerSection
-                    sectionDivider
+                    Divider()
                     resultsSection
                 }
             }
             .yanyeSoftTopScrollEdge()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(nsColor: PaperPalette.sidebar))
         .onAppear {
             model.refreshSkillInstallStatus()
+            model.refreshAcademicReport()
             uiState.cliInstalled = AcademicSkillManager.isCLILinkInstalled()
         }
     }
 
-    private var sectionDivider: some View {
-        Rectangle()
-            .fill(Color.primary.opacity(dark ? 0.09 : 0.07))
-            .frame(height: 0.5)
-    }
-
     private var header: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Label("学术检查", systemImage: "checklist")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color(nsColor: PaperPalette.sidebarHeading))
-                    .lineLimit(1)
-                    .fixedSize()
-                Spacer(minLength: 8)
-                Button {
-                    uiState.showingAISetup.toggle()
-                } label: {
-                    Image(systemName: "terminal")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color(nsColor: PaperPalette.ink).opacity(0.82))
-                        .frame(width: 24, height: 24)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
+        PaneHeader(translucent: true) {
+            Label("学术检查", systemImage: "checklist")
+                .font(.system(.callout, weight: .semibold))
+                .fixedSize()
+            Spacer(minLength: 4)
+            Button("AI 桥接", systemImage: "terminal") { uiState.showingAISetup.toggle() }
+                .labelStyle(.iconOnly)
+                .frame(width: 28, height: 28)
                 .help("AI 桥接与 CLI / MCP 配置")
-                .popover(isPresented: $uiState.showingAISetup, arrowEdge: .bottom) {
-                    aiSetupPopover
-                }
+                .popover(isPresented: $uiState.showingAISetup, arrowEdge: .bottom) { aiSetupPopover }
 
-                Button {
-                    model.showingAcademicAudit = false
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 24, height: 24)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
+            Button("关闭学术检查面板", systemImage: "xmark") { model.showingAcademicAudit = false }
+                .labelStyle(.iconOnly)
+                .frame(width: 28, height: 28)
                 .help("关闭学术检查面板")
-                .accessibilityLabel("关闭学术检查面板")
-            }
-            .padding(.horizontal, 14)
-            .frame(height: 43)
-            Divider()
         }
-        .background(Color(nsColor: PaperPalette.chrome))
     }
 
     // MARK: - Section 1: Workspace Skill & AI Bridge
@@ -141,14 +107,16 @@ struct AcademicAuditView: View {
 
             HStack(spacing: 8) {
                 Menu {
-                    Button("引入到 .agents/skills（通用规范）") {
-                        model.installAcademicSkill(target: .agents)
+                    Button(model.updatingAcademicSkill ? "正在下载 ScholarWrite…" : "从 Gitee 更新到项目") {
+                        Task {
+                            do { try await model.updateAcademicSkill() }
+                            catch { model.statusMessage = error.localizedDescription }
+                        }
                     }
-                    Button("引入到 .claude/skills（Claude Code）") {
-                        model.installAcademicSkill(target: .claude)
-                    }
-                    Button("同时引入到两处") {
-                        model.installAcademicSkill(target: .both)
+                    .disabled(model.updatingAcademicSkill || model.academicSkillProjectDirectory == nil)
+                    Divider()
+                    Button("复制内置 Skill 到项目") {
+                        model.installAcademicSkill()
                     }
                 } label: {
                     HStack(spacing: 5) {
@@ -158,34 +126,14 @@ struct AcademicAuditView: View {
                     }
                     .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(Color(nsColor: PaperPalette.ink))
-                    .frame(maxWidth: .infinity)
+                    .fixedSize()
                 }
-                .menuStyle(.borderlessButton)
-                .padding(.horizontal, 10)
-                .frame(height: 28)
-                .yanyeGlassSurface(in: Capsule(), interactive: true)
-                .help("将 academic-writing 与 yanye-editor Skill 写入当前工作目录")
-
-                Button {
-                    uiState.showingAISetup = true
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "link")
-                        Text("AI 桥接")
-                            .lineLimit(1)
-                    }
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(Color(nsColor: PaperPalette.ink))
-                    .padding(.horizontal, 10)
-                    .frame(height: 28)
-                }
-                .buttonStyle(.plain)
-                .yanyeGlassSurface(in: Capsule(), interactive: true)
-                .help("安装 yanye 命令行工具或复制 MCP 配置")
+                .controlSize(.small)
+                .help("从 Gitee 将 ScholarWrite 更新到主文稿的项目目录")
             }
 
-            if model.projectDirectory == nil {
-                Text("保存文稿后可引入到工作目录；当前可直接运行内置检查。")
+            if model.academicSkillProjectDirectory == nil {
+                Text("保存文稿后可将 Skill 引入工作目录。")
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
             }
@@ -195,15 +143,27 @@ struct AcademicAuditView: View {
     }
 
     private func statusBadgeText(_ status: SkillInstallStatus) -> String {
-        if status.agentsInstalled && status.claudeInstalled { return ".agents + .claude" }
-        if status.agentsInstalled { return ".agents/skills" }
-        if status.claudeInstalled { return ".claude/skills" }
-        return "仅内置"
+        if status.isInstalledInProject { return "skill/" }
+        return ScholarWrite.downloadedDirectory() == nil ? "内置版本" : "本机缓存"
     }
 
     // MARK: - Section 2: Audit Controls
 
+    @ViewBuilder
     private var runnerSection: some View {
+        if let profile = model.academicReviewProfile {
+            runnerControls(profile)
+        } else if let error = model.academicReviewProfileError {
+            Text(error)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+        }
+    }
+
+    private func runnerControls(_ profile: AcademicReviewProfile) -> some View {
         let presetColumns = [
             GridItem(.flexible(), spacing: 6),
             GridItem(.flexible(), spacing: 6)
@@ -227,17 +187,19 @@ struct AcademicAuditView: View {
             }
 
             LazyVGrid(columns: presetColumns, spacing: 6) {
-                ForEach(AcademicCheckPreset.allCases) { preset in
+                ForEach(profile.presets) { preset in
                     let active = model.selectedAcademicChecks == preset.checks
                     Button {
                         model.selectedAcademicChecks = preset.checks
                     } label: {
-                        Text(preset.rawValue)
+                        Text(preset.title)
                             .font(.system(size: 11, weight: active ? .semibold : .medium))
                             .foregroundStyle(active ? Color(nsColor: PaperPalette.sidebarHeading) : Color(nsColor: PaperPalette.ink).opacity(0.75))
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 27)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .frame(maxWidth: .infinity, minHeight: 27)
                             .background {
                                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                                     .fill(active
@@ -255,54 +217,59 @@ struct AcademicAuditView: View {
                             }
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(active ? .isSelected : [])
+                    .help(preset.title)
                 }
             }
 
             DisclosureGroup(
-                "自定义检查项（\(model.selectedAcademicChecks.count)/\(AcademicCheck.allCases.count)）",
+                "自定义检查项（\(model.selectedAcademicChecks.count)/\(profile.checks.count)）",
                 isExpanded: $uiState.showingCustomChecks
             ) {
                 VStack(alignment: .leading, spacing: 6) {
-                    ForEach(AcademicCheckCategory.allCases) { category in
-                        let items = AcademicCheck.allCases.filter { $0.category == category }
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(category.rawValue)
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                                .padding(.top, 5)
-                            ForEach(items) { check in
-                                HStack(spacing: 6) {
-                                    Toggle(isOn: Binding(
-                                        get: { model.selectedAcademicChecks.contains(check) },
-                                        set: { on in
-                                            if on { model.selectedAcademicChecks.insert(check) }
-                                            else { model.selectedAcademicChecks.remove(check) }
+                    ForEach(profile.categories) { category in
+                        let items = profile.checks.filter { $0.category == category.id }
+                        if !items.isEmpty {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(category.title)
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(.secondary)
+                                    .padding(.top, 5)
+                                ForEach(items) { check in
+                                    HStack(spacing: 6) {
+                                        Toggle(isOn: Binding(
+                                            get: { model.selectedAcademicChecks.contains(check.id) },
+                                            set: { on in
+                                                if on { model.selectedAcademicChecks.insert(check.id) }
+                                                else { model.selectedAcademicChecks.remove(check.id) }
+                                            }
+                                        )) {
+                                            Text(check.title)
+                                                .font(.system(size: 11.5))
+                                                .lineLimit(2)
+                                                .fixedSize(horizontal: false, vertical: true)
                                         }
-                                    )) {
-                                        Text(check.title)
-                                            .font(.system(size: 11.5))
-                                            .lineLimit(1)
+                                        .toggleStyle(.checkbox)
+                                        .help(check.summary)
+                                        Spacer(minLength: 4)
+                                        Button {
+                                            model.copyAcademicPrompt(for: [check.id])
+                                        } label: {
+                                            Image(systemName: "doc.on.doc")
+                                                .font(.system(size: 10))
+                                                .foregroundStyle(.secondary)
+                                                .frame(width: 20, height: 18)
+                                                .contentShape(Rectangle())
+                                        }
+                                        .buttonStyle(.borderless)
+                                        .help("复制「\(check.title)」给其他 AI 执行的提示词")
                                     }
-                                    .toggleStyle(.checkbox)
-                                    .help(check.summary)
-                                    Spacer(minLength: 4)
-                                    Button {
-                                        model.copyAcademicPrompt(for: [check])
-                                    } label: {
-                                        Image(systemName: "doc.on.doc")
-                                            .font(.system(size: 10))
-                                            .foregroundStyle(.secondary)
-                                            .frame(width: 20, height: 18)
-                                            .contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(.borderless)
-                                    .help("复制「\(check.title)」给其他 AI 执行的提示词")
                                 }
                             }
                         }
                     }
 
-                    if model.selectedAcademicChecks.contains(.terminologyConsistency) {
+                    if profile.checks.contains(where: { $0.usesGlossary == true && model.selectedAcademicChecks.contains($0.id) }) {
                         Divider().padding(.vertical, 3)
                         HStack {
                             Text("术语表 JSON")
@@ -310,14 +277,14 @@ struct AcademicAuditView: View {
                                 .foregroundStyle(.secondary)
                             Spacer()
                             Menu {
-                                Button("自动 / 不使用") { model.academicGlossaryURL = nil }
+                                Button("自动选择项目词库") { model.academicGlossaryURL = nil }
                                 ForEach(glossaries, id: \.self) { url in
-                                    Button(url.lastPathComponent) { model.academicGlossaryURL = url }
+                                    Button(model.relativeName(url)) { model.academicGlossaryURL = url }
                                 }
                                 Divider()
                                 Button("选择本地术语表 JSON…") { pickGlossaryFile() }
                             } label: {
-                                Text(model.academicGlossaryURL?.lastPathComponent ?? "未选择")
+                                Text(model.academicGlossary?.lastPathComponent ?? "未找到词库")
                                     .font(.system(size: 11))
                                     .lineLimit(1)
                             }
@@ -333,64 +300,32 @@ struct AcademicAuditView: View {
 
             HStack(spacing: 8) {
                 Button {
-                    Task { await model.runAcademicAudit() }
+                    model.copyAcademicPrompt(for: Array(model.selectedAcademicChecks))
                 } label: {
-                    HStack(spacing: 6) {
-                        if model.runningAcademicAudit {
-                            ProgressView()
-                                .controlSize(.mini)
-                                .tint(.white)
-                        } else {
-                            Image(systemName: "play.fill")
-                                .font(.system(size: 10))
-                        }
-                        Text(model.runningAcademicAudit ? "检查中…" : "运行检查")
-                            .lineLimit(1)
-                    }
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 30)
-                    .background(
-                        Capsule()
-                            .fill(primaryActionFill)
-                            .overlay(
-                                Capsule().strokeBorder(Color.white.opacity(dark ? 0.18 : 0.25), lineWidth: 0.5)
-                            )
-                    )
-                    .shadow(color: primaryActionFill.opacity(0.28), radius: 4, y: 1)
+                    Label("复制 AI 审阅提示词", systemImage: "doc.on.doc")
+                        .lineLimit(1)
+                        .fixedSize()
                 }
-                .buttonStyle(.plain)
-                .disabled(model.runningAcademicAudit || model.selectedAcademicChecks.isEmpty)
-                .opacity((model.runningAcademicAudit || model.selectedAcademicChecks.isEmpty) ? 0.65 : 1)
+                .yanyeProminentGlassButton()
+                .disabled(model.selectedAcademicChecks.isEmpty)
 
                 Menu {
-                    Button("复制「当前已选检查项」提示词") {
-                        model.copyAcademicPrompt(for: Array(model.selectedAcademicChecks))
-                    }
-                    .disabled(model.selectedAcademicChecks.isEmpty)
-
-                    if let report = model.academicReport, !report.findings.isEmpty {
-                        Button("复制「本次全部待复核结果」提示词") {
-                            let checks = Array(Set(report.findings.map(\.check)))
-                            model.copyAcademicPrompt(for: checks, label: "全部待复核结果")
-                        }
-                    }
-
-                    Divider()
-                    ForEach(AcademicCheckCategory.allCases) { category in
-                        Menu(category.rawValue) {
-                            ForEach(AcademicCheck.allCases.filter { $0.category == category }) { check in
-                                Button(check.title) {
-                                    model.copyAcademicPrompt(for: [check])
+                    ForEach(profile.categories) { category in
+                        let items = profile.checks.filter { $0.category == category.id }
+                        if !items.isEmpty {
+                            Menu(category.title) {
+                                ForEach(items) { check in
+                                    Button(check.title) {
+                                        model.copyAcademicPrompt(for: [check.id])
+                                    }
                                 }
                             }
                         }
                     }
                 } label: {
                     HStack(spacing: 5) {
-                        Image(systemName: "doc.on.doc")
-                        Text("提示词")
+                        Image(systemName: "ellipsis")
+                        Text("更多")
                             .lineLimit(1)
                     }
                     .font(.system(size: 11.5, weight: .medium))
@@ -398,10 +333,7 @@ struct AcademicAuditView: View {
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
-                .padding(.horizontal, 11)
-                .frame(height: 30)
-                .yanyeGlassSurface(in: Capsule(), interactive: true)
-                .help("复制某项检查或检查结果的 AI 提示词，交给其他 AI Harness 运行")
+                .help("复制单项审阅提示词")
             }
         }
         .padding(.horizontal, 14)
@@ -412,49 +344,69 @@ struct AcademicAuditView: View {
 
     @ViewBuilder
     private var resultsSection: some View {
+        if let error = model.academicReportError {
+            Text(error)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 14)
+                .padding(.top, 12)
+        }
         if let report = model.academicReport {
+            let isFiltered = !uiState.filterText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 6) {
                     Text("\(report.findings.count) 处待复核")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(Color(nsColor: PaperPalette.sidebarHeading))
+                        .fixedSize()
+                        .contentTransition(.numericText())
                     Text("· \(URL(fileURLWithPath: report.targetPath).lastPathComponent)")
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    Spacer()
-                    if !report.findings.isEmpty {
+                    Spacer(minLength: 6)
+                    if !filteredFindings.isEmpty {
+                        let title = isFiltered ? "复制修复提示词 (\(filteredFindings.count))" : "复制修复提示词"
+                        let canCopy = model.academicReviewProfile != nil
                         Button {
-                            let checks = Array(Set(report.findings.map(\.check)))
-                            model.copyAcademicPrompt(for: checks, label: "全部待复核结果")
+                            model.copyAcademicFixAllPrompt(for: filteredFindings, isFiltered: isFiltered)
                         } label: {
-                            Label("全部提示词", systemImage: "doc.on.doc")
-                                .font(.system(size: 10.5, weight: .medium))
-                                .foregroundStyle(Color(nsColor: PaperPalette.accent))
+                            HStack(spacing: 4) {
+                                Image(systemName: "doc.on.doc")
+                                    .font(.system(size: 9.5, weight: .medium))
+                                Text(title)
+                                    .lineLimit(1)
+                                    .contentTransition(.opacity)
+                            }
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(Color(nsColor: PaperPalette.accent))
+                            .fixedSize()
+                            .padding(.horizontal, 9)
+                            .frame(height: 24)
                         }
                         .buttonStyle(.borderless)
-                        .help("将本次检出的全部待复核项打包为提示词，交给外部 AI 处理")
+                        .disabled(!canCopy)
+                        .accessibilityHint(isFiltered ? "复制筛选结果的提示词，供 AI 修订文稿" : "复制全部结果的提示词，供 AI 修订文稿")
+                        .animation(reduceMotion ? nil : .smooth, value: title)
                     }
                 }
+                .animation(reduceMotion ? nil : .smooth, value: "\(report.findings.count)|\(filteredFindings.count)|\(isFiltered)")
 
-                if !report.failedChecks.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(report.failedChecks) { failed in
-                            Text("• \(failed.check.title)：\(failed.errorMessage ?? "运行失败")")
-                                .font(.system(size: 10.5))
-                                .foregroundStyle(.orange)
-                        }
-                    }
-                    .padding(9)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+                if !report.reviewedFiles.isEmpty {
+                    Text("已审阅 \(report.reviewedFiles.count) 个文件")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                }
+                if let notes = report.coverageNotes, !notes.isEmpty {
+                    Text("覆盖说明：\(notes)")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
                 }
 
                 if !report.findings.isEmpty {
-                    TextField("筛选关键词、行号或检查项", text: $uiState.filterText)
-                        .textFieldStyle(.roundedBorder)
-                        .controlSize(.small)
+                    PanelSearchField(prompt: "筛选关键词或检查项", text: $uiState.filterText)
                 }
 
                 if filteredFindings.isEmpty {
@@ -462,12 +414,8 @@ struct AcademicAuditView: View {
                         Image(systemName: report.findings.isEmpty ? "checkmark.circle" : "line.3.horizontal.decrease.circle")
                             .font(.system(size: 22, weight: .light))
                             .foregroundStyle(Color(nsColor: PaperPalette.accent))
-                        Text(report.findings.isEmpty ? "未发现机械规则候选项" : "没有符合筛选条件的条目")
+                        Text(report.findings.isEmpty ? "没有待处理的问题" : "没有符合筛选条件的条目")
                             .font(.system(size: 12, weight: .medium))
-                        Text("规则未命中不代表无需润色；论证与推导仍建议结合上下文复核。")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 24)
@@ -481,15 +429,15 @@ struct AcademicAuditView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
-        } else if !model.runningAcademicAudit {
+        } else {
             VStack(spacing: 8) {
                 Image(systemName: "text.magnifyingglass")
                     .font(.system(size: 26, weight: .ultraLight))
                     .foregroundStyle(.secondary)
-                Text("选择预设并运行检查")
+                Text("交给 AI 审阅原文")
                     .font(.system(size: 12.5, weight: .medium))
                     .foregroundStyle(Color(nsColor: PaperPalette.sidebarHeading))
-                Text("点击检出条目可跳回源稿对应行，也可按单项或单条问题复制提示词交给外部 AI 处理。")
+                Text("将提示词交给能读取项目文件的 AI。写入结果文件后，此处会自动更新。")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -505,9 +453,10 @@ struct AcademicAuditView: View {
         let hovered = uiState.hoveredFindingID == finding.id
         return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
-                Text(finding.check.title)
+                Text(model.academicCheckTitle(finding.check))
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(Color(nsColor: PaperPalette.accent))
+                    .lineLimit(2)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
                     .background(Color(nsColor: PaperPalette.accent).opacity(dark ? 0.18 : 0.12), in: Capsule())
@@ -528,12 +477,24 @@ struct AcademicAuditView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
+                .disabled(model.academicReviewProfile == nil)
                 .help("复制此条问题的 AI 提示词")
+                Button {
+                    model.removeAcademicFinding(finding)
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 20, height: 18)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .help("从审阅结果中移除此条")
+                .accessibilityLabel("移除此条审阅意见")
             }
 
             Button {
-                let url = finding.filePath.map { URL(fileURLWithPath: $0) }
-                _ = model.navigate(to: url, line: finding.line ?? 1)
+                _ = model.navigate(to: model.academicFindingFile(finding), line: finding.line ?? 1)
             } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     if !finding.excerpt.isEmpty {
@@ -578,14 +539,16 @@ struct AcademicAuditView: View {
         }
         .contextMenu {
             Button("跳转到源稿") {
-                let url = finding.filePath.map { URL(fileURLWithPath: $0) }
-                _ = model.navigate(to: url, line: finding.line ?? 1)
+                _ = model.navigate(to: model.academicFindingFile(finding), line: finding.line ?? 1)
             }
             Button("复制此条 AI 提示词") {
                 model.copyAcademicPrompt(for: finding)
             }
-            Button("复制「\(finding.check.title)」整类提示词") {
-                model.copyAcademicPrompt(for: [finding.check])
+            .disabled(model.academicReviewProfile == nil)
+            if model.academicReviewProfile?.checks.contains(where: { $0.id == finding.check }) == true {
+                Button("复制「\(model.academicCheckTitle(finding.check))」整类提示词") {
+                    model.copyAcademicPrompt(for: [finding.check])
+                }
             }
         }
     }
@@ -611,26 +574,18 @@ struct AcademicAuditView: View {
                     }
                 } label: {
                     Label(uiState.cliInstalled ? "更新 ~/.local/bin/yanye" : "安装 yanye 命令行", systemImage: "terminal.fill")
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 12)
-                        .frame(height: 28)
-                        .background(primaryActionFill, in: Capsule())
+                        .fixedSize()
                 }
-                .buttonStyle(.plain)
+                .yanyeProminentGlassButton()
 
                 Button {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(AcademicSkillManager.mcpConfigJSON(), forType: .string)
                     uiState.bridgeNotice = "已复制 MCP 配置 JSON"
                 } label: {
-                    Text("复制 MCP 配置")
-                        .font(.system(size: 11.5, weight: .medium))
-                        .padding(.horizontal, 12)
-                        .frame(height: 28)
+                    Text("复制 MCP 配置").fixedSize()
                 }
-                .buttonStyle(.plain)
-                .yanyeGlassSurface(in: Capsule(), interactive: true)
+                .buttonStyle(.bordered)
             }
 
             Text(AcademicSkillManager.mcpConfigJSON())

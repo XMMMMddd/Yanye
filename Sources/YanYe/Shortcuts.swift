@@ -6,8 +6,8 @@ enum WritingCommand: String, CaseIterable, Identifiable, Codable {
     case find, replace, goToLine, suggest, syntaxHelp, comment, lowercase, format, pipe
     case newTableRow, nextLine, previousLine, selectLine, fold, unfold
     case typeset, chooseRecipe, locatePDF, showPDF, clearBuild, log, academicAudit
-    case installAcademicSkill, installCLIBridge
-    case outline, focusSource, zoomIn, zoomOut, fitWidth
+    case installAcademicSkill, installCLIBridge, aiWriting, aiDerive
+    case outline, git, focusSource, zoomIn, zoomOut, fitWidth
     case promoteSection, demoteSection, item
     case bold, italic, underline, emphasis, roman, typewriter, slanted, smallCaps, normal
     case superscript, subscriptText, mathBold, mathItalic, mathRoman, mathTypewriter
@@ -38,8 +38,8 @@ enum WritingCommand: String, CaseIterable, Identifiable, Codable {
         case .nextLine: "在下方插入新行"
         case .previousLine: "在上方插入新行"
         case .selectLine: "选中整行"
-        case .fold: "折叠当前章节"
-        case .unfold: "展开当前章节"
+        case .fold: "折叠当前环境或章节"
+        case .unfold: "展开当前环境或章节"
         case .typeset: "排版文稿"
         case .chooseRecipe: "选择排版方案"
         case .locatePDF: "在 PDF 中定位源稿"
@@ -49,7 +49,10 @@ enum WritingCommand: String, CaseIterable, Identifiable, Codable {
         case .academicAudit: "学术写作检查"
         case .installAcademicSkill: "引入学术写作 Skill 到工作目录"
         case .installCLIBridge: "安装 yanye 命令行与 AI 桥接"
+        case .aiWriting: "AI 写作或推导…"
+        case .aiDerive: "AI 推导…"
         case .outline: "显示或隐藏文稿导航"
+        case .git: "Git 版本控制"
         case .focusSource: "聚焦源稿"
         case .zoomIn: "放大 PDF"
         case .zoomOut: "缩小 PDF"
@@ -83,7 +86,7 @@ enum WritingCommand: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .new, .open, .save, .close, .export, .quickFile, .installAcademicSkill: "文件"
         case .typeset, .chooseRecipe, .locatePDF, .showPDF, .clearBuild, .log, .academicAudit, .zoomIn, .zoomOut, .fitWidth: "排版与预览"
-        case .commandPalette, .shortcuts, .outline, .focusSource, .installCLIBridge: "窗口"
+        case .commandPalette, .shortcuts, .outline, .git, .focusSource, .installCLIBridge: "窗口"
         case .promoteSection, .demoteSection, .item, .bold, .italic, .underline, .emphasis, .roman, .typewriter,
              .slanted, .smallCaps, .normal, .superscript, .subscriptText, .mathBold, .mathItalic, .mathRoman,
              .mathTypewriter, .mathSans, .mathBlackboard, .mathCalligraphic, .surround: "LaTeX 写作"
@@ -203,6 +206,12 @@ struct KeyStroke: Codable, Hashable {
             (key.hasPrefix("f") && Int(key.dropFirst()) != nil)
     }
 
+    var lineBookmark: (number: Int, setting: Bool)? {
+        guard key.utf8.count == 1, let number = Int(key),
+              modifiers == Self.cmd || modifiers == (Self.cmd | Self.alt) else { return nil }
+        return (number, modifiers == (Self.cmd | Self.alt))
+    }
+
     var equivalent: (String, NSEvent.ModifierFlags)? {
         let special = ["enter": "\r", "space": " ", "tab": "\t", "escape": "\u{1B}"]
         let character = special[key] ?? key
@@ -237,6 +246,7 @@ final class ShortcutStore: ObservableObject {
     typealias Bindings = [WritingCommand: [KeySequence]]
 
     private static let buildKey = [KeyStroke("cmd+shift+enter")!]
+    private static let deriveKey = [KeyStroke("cmd+shift+d")!]
 
     static let starter: Bindings = {
         let settings: [WritingCommand: String] = [
@@ -248,7 +258,7 @@ final class ShortcutStore: ObservableObject {
             .selectLine: "cmd+l cmd+l", .fold: "cmd+k cmd+[", .unfold: "cmd+1",
             .typeset: "cmd+shift+l", .chooseRecipe: "cmd+shift+alt+l", .locatePDF: "cmd+alt+w",
             .showPDF: "cmd+alt+v", .clearBuild: "cmd+alt+c", .log: "cmd+shift+alt+o", .academicAudit: "cmd+shift+a",
-            .outline: "cmd+b", .zoomIn: "cmd+=", .zoomOut: "cmd+-", .fitWidth: "cmd+0",
+            .outline: "cmd+b", .git: "ctrl+shift+g", .zoomIn: "cmd+=", .zoomOut: "cmd+-", .fitWidth: "cmd+0",
             .promoteSection: "cmd+alt+[", .demoteSection: "cmd+alt+]", .item: "cmd+l cmd+enter",
             .bold: "cmd+l cmd+b", .italic: "cmd+l cmd+i", .underline: "cmd+l cmd+u", .emphasis: "cmd+l cmd+e",
             .roman: "cmd+l cmd+r", .typewriter: "cmd+l cmd+t", .slanted: "cmd+l cmd+s", .smallCaps: "cmd+l cmd+c",
@@ -263,6 +273,7 @@ final class ShortcutStore: ObservableObject {
             if let sequence = KeySequence(binding: key) { result[command, default: []].append(sequence) }
         }
         result[.typeset, default: []].insert(buildKey, at: 0)
+        result[.aiDerive] = [deriveKey]
         alias(.typeset, "cmd+alt+b")
         alias(.locatePDF, "cmd+alt+j")
         alias(.syntaxHelp, "cmd+k cmd+i")
@@ -293,7 +304,7 @@ final class ShortcutStore: ObservableObject {
         defaults = initial
         if let data = preferences.data(forKey: preference),
            let stored = try? JSONDecoder().decode(Bindings.self, from: data) {
-            bindings = stored
+            bindings = Self.addDeriveDefault(to: stored)
         } else if let data = preferences.data(forKey: "WritingShortcuts.v1"),
                   var stored = try? JSONDecoder().decode(Bindings.self, from: data) {
             let oldBuildKeys = initial[.typeset]?.filter { $0 != Self.buildKey }
@@ -303,11 +314,19 @@ final class ShortcutStore: ObservableObject {
                     stored[.typeset]?.insert(Self.buildKey, at: 0)
                 }
             }
-            bindings = stored
+            bindings = Self.addDeriveDefault(to: stored)
             persist()
         } else {
             bindings = initial
         }
+    }
+
+    private static func addDeriveDefault(to stored: Bindings) -> Bindings {
+        guard stored[.aiDerive] == nil,
+              !stored.values.joined().contains(where: { $0.conflicts(with: deriveKey) }) else { return stored }
+        var result = stored
+        result[.aiDerive] = [deriveKey]
+        return result
     }
 
     func set(_ command: WritingCommand, sequence: KeySequence) {

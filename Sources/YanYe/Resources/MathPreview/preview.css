@@ -7,8 +7,7 @@ main { height: 100%; box-sizing: border-box; border: 1px solid #7181b273; border
 main > div { flex: none; }
 .katex-display { margin: 0; }
 .message { font-size: 12px; opacity: .7; max-width: 80vw; overflow-wrap: anywhere; }
-html.source-formula { background: #f6f5f7; }
-html.source-formula.dark { background: #1e1e2e; }
+html.source-formula, html.source-formula.dark { background: transparent; }
 .source-formula main { border: 0; border-radius: 0; }
 .compact-preview main { border: 0; padding: 0; }
 html.floating-preview, html.floating-preview.dark { background: transparent; }

@@ -1,94 +1,46 @@
 import AppKit
 import SwiftUI
 
-enum LiquidGlassStyle {
-    static func borderGradient(dark: Bool) -> LinearGradient {
-        LinearGradient(
-            colors: [
-                Color.white.opacity(dark ? 0.18 : 0.72),
-                Color.white.opacity(dark ? 0.04 : 0.16)
-            ],
-            startPoint: .top,
-            endPoint: .bottom
-        )
-    }
-
-    static func nsBorderColor(for appearance: NSAppearance) -> CGColor {
-        let dark = appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua]) == .darkAqua
-            || appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua]) == .accessibilityHighContrastDarkAqua
-        return NSColor.white.withAlphaComponent(dark ? 0.14 : 0.55).cgColor
-    }
-}
-
 struct LiquidGlassContainerView<Content: View>: View {
     let spacing: CGFloat
-    @ViewBuilder let content: () -> Content
+    let content: Content
 
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
-    init(spacing: CGFloat = 8, @ViewBuilder content: @escaping () -> Content) {
+    init(spacing: CGFloat = 8, @ViewBuilder content: () -> Content) {
         self.spacing = spacing
-        self.content = content
+        self.content = content()
     }
 
     var body: some View {
         if !reduceTransparency, #available(macOS 26.0, *) {
             GlassEffectContainer(spacing: spacing) {
-                content()
+                content
             }
         } else {
-            content()
+            content
         }
     }
 }
 
 private struct LiquidGlassSurfaceModifier<S: InsettableShape>: ViewModifier {
     let shape: S
-    let tint: Color?
     let interactive: Bool
-    let fallbackFill: Color
 
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     func body(content: Content) -> some View {
-        let dark = colorScheme == .dark
-        if #available(macOS 26.0, *) {
-            if reduceTransparency {
-                content
-                    .background {
-                        shape.fill(fallbackFill)
-                            .overlay(shape.strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.5))
-                    }
-            } else {
-                let base: Glass = tint.map { .regular.tint($0) } ?? .regular
-                let glass: Glass = interactive ? base.interactive() : base
-                content
-                    .background {
-                        shape.fill(Color.primary.opacity(dark ? 0.05 : 0.03))
-                            .overlay(shape.strokeBorder(LiquidGlassStyle.borderGradient(dark: dark), lineWidth: 0.5))
-                    }
-                    .glassEffect(glass, in: shape)
+        if reduceTransparency {
+            content.background {
+                shape.fill(Color(nsColor: PaperPalette.floating))
+                    .overlay(shape.strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5))
             }
+        } else if #available(macOS 26.0, *) {
+            content.glassEffect(.regular.interactive(interactive), in: shape)
         } else {
-            if reduceTransparency {
-                content
-                    .background {
-                        shape.fill(fallbackFill)
-                            .overlay(shape.strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.5))
-                    }
-            } else {
-                content
-                    .background {
-                        shape.fill(.ultraThinMaterial)
-                            .overlay {
-                                if let tint {
-                                    shape.fill(tint.opacity(dark ? 0.20 : 0.14))
-                                }
-                            }
-                            .overlay(shape.strokeBorder(LiquidGlassStyle.borderGradient(dark: dark), lineWidth: 0.5))
-                            .shadow(color: Color.black.opacity(dark ? 0.28 : 0.08), radius: 4, y: 1)
-                    }
+            content.background {
+                shape.fill(.regularMaterial)
+                    .overlay(shape.strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5))
             }
         }
     }
@@ -124,11 +76,9 @@ private struct SoftTopScrollEdgeModifier: ViewModifier {
 extension View {
     func yanyeGlassSurface<S: InsettableShape>(
         in shape: S,
-        tint: Color? = nil,
-        interactive: Bool = false,
-        fallbackFill: Color = Color(nsColor: PaperPalette.floating)
+        interactive: Bool = false
     ) -> some View {
-        modifier(LiquidGlassSurfaceModifier(shape: shape, tint: tint, interactive: interactive, fallbackFill: fallbackFill))
+        modifier(LiquidGlassSurfaceModifier(shape: shape, interactive: interactive))
     }
 
     func yanyeProminentGlassButton(tint: Color = Color(nsColor: PaperPalette.accent)) -> some View {
@@ -153,17 +103,18 @@ final class LiquidGlassSurfaceView: NSView {
     let contentContainer = NSView()
     private let cornerRadius: CGFloat
     private let blending: Blending
-    private let glassTintAlpha: CGFloat
+    private var reduceTransparency: Bool
     private var glassView: NSView?
     private var effectView: NSVisualEffectView?
     private var optionObserver: NSObjectProtocol?
 
-    init(cornerRadius: CGFloat = 9, blending: Blending = .withinWindow, glassTintAlpha: CGFloat = 0.24) {
+    init(cornerRadius: CGFloat = 9, blending: Blending = .withinWindow) {
         self.cornerRadius = cornerRadius
         self.blending = blending
-        self.glassTintAlpha = glassTintAlpha
+        self.reduceTransparency = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
         super.init(frame: .zero)
         wantsLayer = true
+        contentContainer.wantsLayer = true
         setupSurface()
         optionObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
@@ -180,7 +131,7 @@ final class LiquidGlassSurfaceView: NSView {
         }
     }
 
-    required init?(coder: NSCoder) { fatalError("Use init(cornerRadius:blending:glassTintAlpha:)") }
+    required init?(coder: NSCoder) { fatalError("Use init(cornerRadius:blending:)") }
 
     override func makeBackingLayer() -> CALayer {
         let layer = super.makeBackingLayer()
@@ -192,23 +143,27 @@ final class LiquidGlassSurfaceView: NSView {
     override var wantsUpdateLayer: Bool { true }
 
     override func updateLayer() {
+        updateSurfaceAppearance()
+    }
+
+    private func updateSurfaceAppearance() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             layer?.cornerRadius = cornerRadius
-            if NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency {
+            if reduceTransparency {
                 layer?.backgroundColor = PaperPalette.floating.cgColor
                 layer?.borderWidth = 1
                 layer?.borderColor = NSColor.separatorColor.cgColor
+                contentContainer.layer?.backgroundColor = NSColor.clear.cgColor
             } else {
                 layer?.backgroundColor = NSColor.clear.cgColor
-                if #available(macOS 26.0, *) {
+                contentContainer.layer?.backgroundColor = NSColor.clear.cgColor
+                if #available(macOS 26.0, *), let glass = glassView as? NSGlassEffectView {
                     layer?.borderWidth = 0
                     layer?.borderColor = nil
-                    if let glass = glassView as? NSGlassEffectView {
-                        glass.tintColor = PaperPalette.floating.withAlphaComponent(glassTintAlpha)
-                    }
+                    glass.tintColor = PaperPalette.floating.withAlphaComponent(0.62)
                 } else {
                     layer?.borderWidth = 0.5
-                    layer?.borderColor = LiquidGlassStyle.nsBorderColor(for: effectiveAppearance)
+                    layer?.borderColor = NSColor.separatorColor.cgColor
                 }
             }
         }
@@ -216,10 +171,14 @@ final class LiquidGlassSurfaceView: NSView {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
+        updateSurfaceAppearance()
         needsDisplay = true
     }
 
     private func refreshSurfaceMode() {
+        let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+        guard reduced != reduceTransparency else { return }
+        reduceTransparency = reduced
         glassView?.removeFromSuperview()
         glassView = nil
         effectView?.removeFromSuperview()
@@ -230,13 +189,12 @@ final class LiquidGlassSurfaceView: NSView {
     }
 
     private func setupSurface() {
-        let reduceTransparency = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
         if !reduceTransparency, #available(macOS 26.0, *) {
             let glass = NSGlassEffectView()
             glass.translatesAutoresizingMaskIntoConstraints = false
             glass.style = .regular
             glass.cornerRadius = cornerRadius
-            glass.tintColor = PaperPalette.floating.withAlphaComponent(glassTintAlpha)
+            glass.tintColor = PaperPalette.floating.withAlphaComponent(0.62)
             glass.contentView = contentContainer
             addSubview(glass)
             NSLayoutConstraint.activate([

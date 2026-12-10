@@ -199,7 +199,8 @@ final class AIBridgeServer {
         if let filePath = params["file"] as? String {
             let target = URL(fileURLWithPath: filePath).standardizedFileURL
             if let exact = windows.first(where: {
-                $0.model.active == target || $0.model.mainFile == target || $0.model.files.contains(target)
+                $0.model.active == target || $0.model.mainFile == target ||
+                $0.model.project?.directory.path == target.path || $0.model.files.contains(target)
             }) {
                 return exact
             }
@@ -329,7 +330,8 @@ final class AIBridgeServer {
             }
             if let line = params["line"] as? Int {
                 let col = params["column"] as? Int ?? 1
-                _ = controller.model.navigate(to: url, line: line, column: col)
+                let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+                _ = controller.model.navigate(to: isDirectory ? nil : url, line: line, column: col)
             }
             if (params["focusWindow"] as? Bool) ?? true {
                 controller.bridgeNSWindow?.makeKeyAndOrderFront(nil)
@@ -406,58 +408,26 @@ final class AIBridgeServer {
                 "pageCount": m.pageCount
             ]
 
-        case "run_audit":
+        case "update_academic_skill":
             let controller = try resolveWindow(params: params)
-            let m = controller.model
-            let showInApp = (params["showInApp"] as? Bool) ?? true
-            let explicitTarget = (params["file"] as? String).map { URL(fileURLWithPath: $0).standardizedFileURL }
-            let glossaryURL = (params["glossary"] as? String).map { URL(fileURLWithPath: $0).standardizedFileURL }
-            var checks: [AcademicCheck]?
-            if let names = params["checks"] as? [String], !names.isEmpty {
-                checks = names.compactMap { AcademicCheck(rawValue: $0) }
-            } else if let presetName = params["preset"] as? String {
-                switch presetName.lowercased() {
-                case "all": checks = Array(AcademicCheck.allCases)
-                case "language": checks = Array(AcademicCheckPreset.language.checks)
-                case "references": checks = Array(AcademicCheckPreset.references.checks)
-                default: checks = Array(AcademicCheckPreset.recommended.checks)
-                }
-            }
-            let scope: AcademicAuditScope = (params["scope"] as? String) == "active" ? .activeFile : .projectRoot
-            guard let report = await m.runAcademicAudit(
-                checks: checks,
-                scope: scope,
-                glossary: glossaryURL,
-                explicitTarget: explicitTarget,
-                showPanel: showInApp
-            ) else {
-                throw bridgeError("学术写作检查运行失败或无可用目标文件")
-            }
-            let encoder = JSONEncoder()
-            encoder.dateEncodingStrategy = .iso8601
-            let data = try encoder.encode(report)
-            return (try? JSONSerialization.jsonObject(with: data)) ?? [:]
+            let update = try await controller.model.updateAcademicSkill()
+            var result = ["revision": update.revision, "skillDirectory": update.directory.path]
+            if let backup = update.backup { result["previousDirectory"] = backup.path }
+            return result
 
         case "install_skill":
             let controller = try resolveWindow(params: params)
             let m = controller.model
             let explicitDir = (params["projectDirectory"] as? String).map { URL(fileURLWithPath: $0).standardizedFileURL }
-            guard let targetDir = explicitDir ?? m.projectDirectory else {
+            guard let targetDir = explicitDir ?? m.academicSkillProjectDirectory else {
                 throw bridgeError("当前文稿尚未保存到工作目录，请提供 projectDirectory 参数")
             }
-            let targetRaw = (params["target"] as? String ?? "agents").lowercased()
-            let target: SkillInstallTarget
-            switch targetRaw {
-            case "claude": target = .claude
-            case "both": target = .both
-            default: target = .agents
-            }
-            let installed = try AcademicSkillManager.installSkill(into: targetDir, target: target)
+            let installed = try AcademicSkillManager.installSkill(into: targetDir)
             m.refreshSkillInstallStatus()
-            let paths: [String] = installed.map(\.path)
+            m.refreshProjectFiles(notify: false)
             return [
                 "projectDirectory": targetDir.path,
-                "installedPaths": paths
+                "installedPaths": [installed.path]
             ]
 
         default:
@@ -520,9 +490,7 @@ final class AIBridgeServer {
             "recipe": m.recipe.title,
             "pdfStats": pdfStatsDict,
             "academicSkill": [
-                "agentsInstalled": status.agentsInstalled,
-                "claudeInstalled": status.claudeInstalled,
-                "yanYeSkillInstalled": status.yanYeSkillInstalled,
+                "isInstalledInProject": status.isInstalledInProject,
                 "resolvedSkillPath": status.resolvedSkillPath ?? ""
             ]
         ]

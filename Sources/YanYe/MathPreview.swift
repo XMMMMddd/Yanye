@@ -8,7 +8,7 @@ final class MathPreview: NSObject, WKNavigationDelegate {
     }
 
     private final class Bubble: NSView {
-        private let glass = LiquidGlassSurfaceView(cornerRadius: 10, blending: .withinWindow, glassTintAlpha: 0.30)
+        private let glass = LiquidGlassSurfaceView(cornerRadius: 10, blending: .withinWindow)
 
         var contentHost: NSView { glass.contentContainer }
 
@@ -185,7 +185,7 @@ final class MathPreview: NSObject, WKNavigationDelegate {
             webView.frame = bubble.contentHost.bounds.insetBy(dx: 9, dy: 5)
         }
         bubble.isHidden = false
-        if appearing { EditorMotion.reveal(bubble, offset: 3) }
+        if appearing { EditorMotion.reveal(bubble, reduceMotion: editor.reduceMotion) }
     }
 
     private func observeViewport(_ editor: NSTextView) {

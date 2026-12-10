@@ -129,149 +129,32 @@ enum StandaloneResources {
     }
 
     static func resolveAcademicSkillDirectory(projectDirectory: URL?) -> URL? {
-        let fm = FileManager.default
-        if let projectDirectory {
-            for rel in [".agents/skills/academic-writing", ".claude/skills/academic-writing"] {
-                let dir = projectDirectory.appendingPathComponent(rel, isDirectory: true)
-                if fm.fileExists(atPath: dir.appendingPathComponent("SKILL.md").path) {
-                    return dir
-                }
-            }
-        }
-        if let res = bundledResourcesURL() {
-            let bundled = res.appendingPathComponent("AcademicWritingSkill", isDirectory: true)
-            if fm.fileExists(atPath: bundled.appendingPathComponent("SKILL.md").path) {
-                return bundled
-            }
-        }
-        return nil
+        ScholarWrite.resolve(in: projectDirectory,
+                             bundled: bundledResourcesURL()?.appendingPathComponent("AcademicWritingSkill", isDirectory: true))
     }
 
-    static func installSkillStandalone(into projectDir: URL, target: String) throws -> [String] {
-        guard let res = bundledResourcesURL() else {
-            throw BridgeError.invalidArguments("未找到内置的 AcademicWritingSkill 资源目录（请从 砚页.app/Contents/MacOS/yanye 运行）。")
+    static func installSkillStandalone(into projectDir: URL) throws -> [String] {
+        guard let bundle = appBundleURL().flatMap(Bundle.init(url:)) else {
+            throw BridgeError.invalidArguments("未找到砚页应用包。")
         }
-        let academicSrc = res.appendingPathComponent("AcademicWritingSkill", isDirectory: true)
-        let yanYeSrc = res.appendingPathComponent("YanYeSkill", isDirectory: true)
-        guard FileManager.default.fileExists(atPath: academicSrc.path) else {
-            throw BridgeError.invalidArguments("缺少 AcademicWritingSkill 资源。")
-        }
-        let targets: [String]
-        switch target.lowercased() {
-        case "claude": targets = [".claude/skills"]
-        case "both": targets = [".agents/skills", ".claude/skills"]
-        default: targets = [".agents/skills"]
-        }
-        let fm = FileManager.default
-        var installed: [String] = []
-        for rel in targets {
-            let root = projectDir.appendingPathComponent(rel, isDirectory: true)
-            try fm.createDirectory(at: root, withIntermediateDirectories: true)
-            let academicDst = root.appendingPathComponent("academic-writing", isDirectory: true)
-            if fm.fileExists(atPath: academicDst.path) { try fm.removeItem(at: academicDst) }
-            try fm.copyItem(at: academicSrc, to: academicDst)
-            installed.append(academicDst.path)
-
-            if fm.fileExists(atPath: yanYeSrc.path) {
-                let yanYeDst = root.appendingPathComponent("yanye-editor", isDirectory: true)
-                if fm.fileExists(atPath: yanYeDst.path) { try fm.removeItem(at: yanYeDst) }
-                try fm.copyItem(at: yanYeSrc, to: yanYeDst)
-                installed.append(yanYeDst.path)
-            }
-        }
-        return installed
+        return [try AcademicSkillManager.installSkill(into: projectDir, bundle: bundle).path]
     }
 
-    static func checks(forPreset preset: String?) -> [String] {
-        switch (preset ?? "recommended").lowercased() {
-        case "all":
-            return [
-                "paragraph-structure", "unfinished-content", "plain-language", "claim-strength",
-                "connective-repetition", "sentence-length", "method-exposition", "noun-chains",
-                "terminology-consistency", "abbreviation-first-use", "heading-abbreviations", "abbreviation-frequency",
-                "mathematical-notation", "figure-table", "cross-reference", "citation-consistency",
-                "number-reporting", "table-numbers", "journal-conventions"
-            ]
-        case "language":
-            return [
-                "paragraph-structure", "unfinished-content", "plain-language", "claim-strength",
-                "connective-repetition", "sentence-length", "method-exposition", "noun-chains"
-            ]
-        case "references":
-            return [
-                "mathematical-notation", "figure-table", "cross-reference", "citation-consistency",
-                "number-reporting", "table-numbers", "journal-conventions"
-            ]
-        default:
-            return [
-                "unfinished-content", "plain-language", "claim-strength", "abbreviation-first-use",
-                "mathematical-notation", "figure-table", "cross-reference", "citation-consistency"
-            ]
+    static func academicPrompt(file: URL, checks: [String]?, preset: String?, glossary: URL?,
+                               scope: AcademicAuditScope) throws -> [String: String] {
+        guard FileManager.default.isReadableFile(atPath: file.path) else {
+            throw BridgeError.invalidArguments("无法读取源稿：\(file.path)")
         }
-    }
-
-    static func runStandaloneAudit(file: URL, checks: [String], glossary: URL?) throws -> [String: Any] {
-        let projectDir = file.deletingLastPathComponent()
-        guard let skillDir = resolveAcademicSkillDirectory(projectDirectory: projectDir) else {
-            throw BridgeError.invalidArguments("未找到 academic-writing skill 目录。")
-        }
-        guard let python = ["/usr/bin/python3", "/opt/homebrew/bin/python3", "/usr/local/bin/python3"].first(where: {
-            FileManager.default.isExecutableFile(atPath: $0)
-        }) else {
-            throw BridgeError.invalidArguments("未找到 python3。")
-        }
-
-        var results: [[String: Any]] = []
-        var totalCandidates = 0
-        for name in checks {
-            let script = skillDir.appendingPathComponent("scripts/check-\(name).py")
-            guard FileManager.default.fileExists(atPath: script.path) else { continue }
-            var args = [script.path, file.path, "--json"]
-            if name == "terminology-consistency", let glossary {
-                args.append(contentsOf: ["--glossary", glossary.path])
-            }
-            let proc = Process()
-            proc.executableURL = URL(fileURLWithPath: python)
-            proc.arguments = args
-            proc.currentDirectoryURL = projectDir
-            var env = ProcessInfo.processInfo.environment
-            env["PYTHONDONTWRITEBYTECODE"] = "1"
-            env["PYTHONIOENCODING"] = "utf-8"
-            proc.environment = env
-            let outPipe = Pipe()
-            proc.standardOutput = outPipe
-            proc.standardError = Pipe()
-            try proc.run()
-            let data = outPipe.fileHandleForReading.readDataToEndOfFile()
-            proc.waitUntilExit()
-            if let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-                var item: [String: Any] = ["check": name, "exitCode": proc.terminationStatus]
-                if let audit = parsed["audit"] as? [String: Any] {
-                    let count = audit["candidateCount"] as? Int ?? 0
-                    totalCandidates += count
-                    item["candidateCount"] = count
-                    item["findings"] = audit["findings"] ?? []
-                } else if let conv = parsed["conventions"] as? [String: Any] {
-                    let count = conv["candidateCount"] as? Int ?? 0
-                    totalCandidates += count
-                    item["candidateCount"] = count
-                    item["findings"] = conv["findings"] ?? []
-                } else if let freq = parsed["frequency"] as? [String: Any] {
-                    let count = freq["candidateCount"] as? Int ?? 0
-                    totalCandidates += count
-                    item["candidateCount"] = count
-                    item["entries"] = freq["entries"] ?? []
-                }
-                item["output"] = parsed["output"] ?? ""
-                results.append(item)
-            }
-        }
-        return [
-            "targetPath": file.path,
-            "skillSourcePath": skillDir.path,
-            "totalCandidates": totalCandidates,
-            "results": results
-        ]
+        let project = ScholarWrite.enclosingProject(for: file) ?? file.deletingLastPathComponent()
+        let bundled = bundledResourcesURL()?.appendingPathComponent("AcademicWritingSkill", isDirectory: true)
+        let skill = resolveAcademicSkillDirectory(projectDirectory: project)
+        let profile = try AcademicReviewProfile.load(skill: skill, bundled: bundled)
+        let selected = try profile.selection(checks, preset: preset)
+        let reportFile = AcademicAuditReport.fileURL(for: file)
+        let selectedGlossary = glossary ?? AcademicSkillManager.discoveredGlossaries(in: project).first
+        let prompt = profile.reviewPrompt(for: selected, target: file.path, project: project.path,
+                                          report: reportFile.path, glossary: selectedGlossary?.path, scope: scope)
+        return ["targetPath": file.path, "reportPath": reportFile.path, "prompt": prompt]
     }
 }
 
@@ -381,7 +264,7 @@ enum MCPServer {
             "inputSchema": [
                 "type": "object",
                 "properties": [
-                    "file": ["type": "string", "description": "Path to file to open or switch to"],
+                    "file": ["type": "string", "description": "Path to a project folder or source file to open or switch to"],
                     "line": ["type": "integer", "description": "1-based line number"],
                     "column": ["type": "integer", "description": "1-based column number"],
                     "focusWindow": ["type": "boolean", "description": "Bring YanYe window to foreground"]
@@ -411,28 +294,12 @@ enum MCPServer {
             ]
         ],
         [
-            "name": "yanye_run_academic_audit",
-            "description": "Run the bundled or workspace academic-writing checks on the manuscript and optionally show results in YanYe's Academic Audit panel.",
-            "inputSchema": [
-                "type": "object",
-                "properties": [
-                    "file": ["type": "string", "description": "Optional explicit .tex file path"],
-                    "preset": ["type": "string", "enum": ["recommended", "language", "references", "all"], "description": "Check preset (default recommended)"],
-                    "checks": ["type": "array", "items": ["type": "string"], "description": "Specific check names (e.g. plain-language, citation-consistency)"],
-                    "scope": ["type": "string", "enum": ["project", "active"], "description": "Audit project root or active file"],
-                    "glossary": ["type": "string", "description": "Optional terminology glossary JSON path"],
-                    "showInApp": ["type": "boolean", "description": "Show findings in YanYe's Academic Audit drawer (default true)"]
-                ]
-            ]
-        ],
-        [
             "name": "yanye_install_academic_skill",
-            "description": "Install the academic-writing and yanye-editor skills into a working directory (.agents/skills and/or .claude/skills).",
+            "description": "Install the academic-writing skill into the project’s visible skill directory.",
             "inputSchema": [
                 "type": "object",
                 "properties": [
-                    "projectDirectory": ["type": "string", "description": "Target workspace directory (defaults to open YanYe project directory)"],
-                    "target": ["type": "string", "enum": ["agents", "claude", "both"], "description": "Install target (default agents)"]
+                    "projectDirectory": ["type": "string", "description": "Target workspace directory (defaults to open YanYe project directory)"]
                 ]
             ]
         ]
@@ -506,15 +373,13 @@ enum MCPServer {
             case "yanye_save_document":
                 result = try BridgeClient.call(method: "save_document", params: args)
             case "yanye_open_or_navigate":
-                if let file = args["file"] as? String, !FileManager.default.fileExists(atPath: BridgeClient.defaultSocketPath) {
-                    _ = file // fall through to bridge error cleanly
-                }
-                if args["line"] != nil {
-                    result = try BridgeClient.call(method: "navigate", params: args)
-                } else if let file = args["file"] as? String {
+                if let file = args["file"] as? String,
+                   args["line"] == nil || (try? URL(fileURLWithPath: file).resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
                     var openParams = args
                     openParams["path"] = file
                     result = try BridgeClient.call(method: "open_file", params: openParams)
+                } else if args["line"] != nil {
+                    result = try BridgeClient.call(method: "navigate", params: args)
                 } else {
                     result = try BridgeClient.call(method: "navigate", params: args)
                 }
@@ -522,21 +387,11 @@ enum MCPServer {
                 result = try BridgeClient.call(method: "compile", params: args)
             case "yanye_sync_to_pdf":
                 result = try BridgeClient.call(method: "sync_to_pdf", params: args)
-            case "yanye_run_academic_audit":
-                if FileManager.default.fileExists(atPath: BridgeClient.defaultSocketPath) {
-                    result = try BridgeClient.call(method: "run_audit", params: args)
-                } else if let file = args["file"] as? String {
-                    let checks = (args["checks"] as? [String]) ?? StandaloneResources.checks(forPreset: args["preset"] as? String)
-                    let glossary = (args["glossary"] as? String).map { URL(fileURLWithPath: $0) }
-                    result = try StandaloneResources.runStandaloneAudit(file: URL(fileURLWithPath: file), checks: checks, glossary: glossary)
-                } else {
-                    throw BridgeError.appNotRunning(BridgeClient.defaultSocketPath)
-                }
             case "yanye_install_academic_skill":
                 if FileManager.default.fileExists(atPath: BridgeClient.defaultSocketPath) {
                     result = try BridgeClient.call(method: "install_skill", params: args)
                 } else if let dir = args["projectDirectory"] as? String {
-                    let installed = try StandaloneResources.installSkillStandalone(into: URL(fileURLWithPath: dir), target: args["target"] as? String ?? "agents")
+                    let installed = try StandaloneResources.installSkillStandalone(into: URL(fileURLWithPath: dir))
                     result = ["projectDirectory": dir, "installedPaths": installed]
                 } else {
                     throw BridgeError.appNotRunning(BridgeClient.defaultSocketPath)
@@ -576,8 +431,10 @@ func printUsage() {
       yanye save [--json]
       yanye compile [--no-wait] [--recipe NAME] [--json]
       yanye sync-pdf [--line N]
-      yanye audit [<file>] [--preset recommended|language|references|all] [--checks c1,c2] [--glossary PATH] [--show-in-app] [--json]
-      yanye install-skill [<project-dir>] [--target agents|claude|both]
+      yanye audit <file> [--preset ID] [--checks ID,ID] [--glossary PATH] [--scope project|active] [--json]
+        预设和检查项 ID 由 ScholarWrite 的 integrations/yanye/review.json 定义。
+      yanye install-skill [<project-dir>]
+      yanye update-skill [<project-dir>] [--json]
       yanye mcp-config
       yanye mcp
     """)
@@ -768,62 +625,63 @@ func runCLI() throws {
         else { print((res["synced"] as? Bool) == true ? "已定位到 PDF 第 \(res["page"] as? Int ?? 1) 页" : "当前 PDF 缺少 SyncTeX 信息") }
 
     case "audit":
-        var params: [String: Any] = ["showInApp": parsed.flags.contains("show-in-app")]
-        if let file = parsed.positional.first {
-            params["file"] = URL(fileURLWithPath: file).standardizedFileURL.path
+        guard let file = parsed.positional.first else {
+            throw BridgeError.invalidArguments("请提供主文稿的路径。")
         }
-        if let preset = parsed.options["preset"] { params["preset"] = preset }
-        if let rawChecks = parsed.options["checks"] {
-            params["checks"] = rawChecks.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
-        }
-        if let glossary = parsed.options["glossary"] {
-            params["glossary"] = URL(fileURLWithPath: glossary).standardizedFileURL.path
+        let checks = parsed.options["checks"]?.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+        let glossary = parsed.options["glossary"].map { URL(fileURLWithPath: $0).standardizedFileURL }
+        let result = try StandaloneResources.academicPrompt(
+            file: URL(fileURLWithPath: file).standardizedFileURL, checks: checks, preset: parsed.options["preset"],
+            glossary: glossary, scope: parsed.options["scope"] == "active" ? .activeFile : .projectRoot)
+        if parsed.flags.contains("json") {
+            printJSON(result)
+        } else {
+            print(result["prompt"] ?? "")
         }
 
-        let res: [String: Any]
-        if FileManager.default.fileExists(atPath: BridgeClient.defaultSocketPath) {
-            res = try BridgeClient.call(method: "run_audit", params: params)
-        } else if let file = params["file"] as? String {
-            let checks = (params["checks"] as? [String]) ?? StandaloneResources.checks(forPreset: params["preset"] as? String)
-            let glossary = (params["glossary"] as? String).map { URL(fileURLWithPath: $0) }
-            res = try StandaloneResources.runStandaloneAudit(file: URL(fileURLWithPath: file), checks: checks, glossary: glossary)
+    case "update-skill":
+        var result: [String: Any]
+        if parsed.positional.isEmpty, FileManager.default.fileExists(atPath: BridgeClient.defaultSocketPath) {
+            result = try BridgeClient.call(method: "update_academic_skill")
         } else {
-            throw BridgeError.appNotRunning(BridgeClient.defaultSocketPath)
+            let directory = parsed.positional.first ?? FileManager.default.currentDirectoryPath
+            let current = URL(fileURLWithPath: directory, isDirectory: true).standardizedFileURL
+            let project = parsed.positional.isEmpty ? ScholarWrite.enclosingProject(for: current) ?? current : current
+            let storage = if ScholarWrite.enclosingProject(for: project)?.path == project.resolvingSymlinksInPath().path {
+                try ScholarWrite.projectStorage(in: project)
+            } else {
+                ScholarWrite.storageDirectory
+            }
+            let update = try ScholarWrite.update(in: project, storage: storage)
+            result = ["revision": update.revision, "skillDirectory": update.directory.path]
+            if let backup = update.backup { result["previousDirectory"] = backup.path }
         }
         if parsed.flags.contains("json") {
-            printJSON(res)
+            printJSON(result)
         } else {
-            print("检查目标: \(res["targetPath"] as? String ?? "")")
-            let results = res["results"] as? [[String: Any]] ?? []
-            for item in results {
-                let check = item["check"] as? String ?? ""
-                let findings = item["findings"] as? [[String: Any]] ?? []
-                print("[\(check)] 候选项: \(findings.count)")
-                for f in findings.prefix(10) {
-                    let ln = f["line"] as? Int ?? 0
-                    let msg = f["message"] as? String ?? f["kind"] as? String ?? ""
-                    print("  L\(ln): \(msg)")
-                }
-            }
+            let revision = result["revision"] as? String ?? ""
+            print("ScholarWrite 已更新到 \(revision.prefix(12))")
+            if let directory = result["skillDirectory"] as? String { print(directory) }
         }
 
     case "install-skill":
-        let target = parsed.options["target"] ?? "agents"
         let explicitDir = parsed.positional.first.map { URL(fileURLWithPath: $0).standardizedFileURL.path }
         let res: [String: Any]
         if FileManager.default.fileExists(atPath: BridgeClient.defaultSocketPath) {
-            var params: [String: Any] = ["target": target]
+            var params: [String: Any] = [:]
             if let explicitDir { params["projectDirectory"] = explicitDir }
             res = try BridgeClient.call(method: "install_skill", params: params)
         } else {
-            let dir = explicitDir ?? FileManager.default.currentDirectoryPath
-            let installed = try StandaloneResources.installSkillStandalone(into: URL(fileURLWithPath: dir), target: target)
-            res = ["projectDirectory": dir, "installedPaths": installed]
+            let current = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+            let project = explicitDir.map { URL(fileURLWithPath: $0, isDirectory: true) }
+                ?? ScholarWrite.enclosingProject(for: current) ?? current
+            let installed = try StandaloneResources.installSkillStandalone(into: project)
+            res = ["projectDirectory": project.path, "installedPaths": installed]
         }
         if parsed.flags.contains("json") {
             printJSON(res)
         } else {
-            print("已引入学术写作与砚页 AI Skill 到 \(res["projectDirectory"] as? String ?? "")")
+            print("已引入 ScholarWrite 到 \(res["projectDirectory"] as? String ?? "")")
             for p in (res["installedPaths"] as? [String] ?? []) {
                 print("  - \(p)")
             }

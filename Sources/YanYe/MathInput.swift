@@ -155,6 +155,16 @@ struct TeXMathMap {
         ignoredRanges.contains { $0.location < cursor && cursor <= NSMaxRange($0) }
     }
 
+    func overlapsIgnoredSource(_ range: NSRange) -> Bool {
+        ignoredRanges.contains { NSIntersectionRange(range, $0).length > 0 }
+    }
+
+    func mathBody(containing selection: NSRange) -> TeXMathRegion? {
+        guard let region = region(at: selection.location), NSMaxRange(selection) <= NSMaxRange(region.body),
+              !overlapsIgnoredSource(selection) else { return nil }
+        return region
+    }
+
     private static let environmentTokens = try! NSRegularExpression(pattern: #"\\\\|\\(begin|end)\s*\{([^{}\s]+)\}"#)
     private static let textBraces = try! NSRegularExpression(
         pattern: #"\\\\|\\[{}]|\\(?:text|mbox|textrm|textsf|texttt|operatorname)\s*\{|[{}]"#
@@ -188,9 +198,17 @@ struct TeXMathMap {
 }
 
 enum MathInput {
-    struct Expansion {
+    struct FractionEdit {
         let range: NSRange
-        let template: String
+        let numerator: String
+        var denominator: String? = nil
+
+        var snippet: TeXSnippet {
+            if let denominator {
+                return TeXSnippet(#"\frac{[[0]]}{[[1]]}$0"#, suite: true, captures: [numerator, denominator])
+            }
+            return TeXSnippet(#"\frac{[[0]]}{$0}$1"#, suite: true, captures: [numerator])
+        }
     }
 
     enum AlignmentEdit {
@@ -198,9 +216,6 @@ enum MathInput {
         case move(to: Int)
     }
 
-    private static let fraction = try! NSRegularExpression(
-        pattern: #"(?:^|[^\p{L}\p{N}\\])(\([^()\r\n]+\)|(?:\\[A-Za-z]+|[\p{L}\p{N}]+)(?:[_^]\{[^{}\r\n]*\})?)/(\([^()\r\n]+\)|(?:\\[A-Za-z]+|[\p{L}\p{N}]+)(?:[_^]\{[^{}\r\n]*\})?)?$"#
-    )
     private static let braces = try! NSRegularExpression(pattern: #"\\\\|\\[{}]|[{}]"#)
     private static let endOfRow = try! NSRegularExpression(pattern: #"(?<!\\)(?:\\\\)+(?:\*)?(?:\[[^\]\r\n]*\])?$"#)
     private static let nextRowBreak = try! NSRegularExpression(pattern: #"^[ \t]*\\\\(?!\\)(?:\*)?(?:\[[^\]\r\n]*\])?"#)
@@ -261,22 +276,191 @@ enum MathInput {
         return depth == 0
     }
 
-    static func expandFraction(in text: NSString, math: TeXMathRegion, cursor: Int) -> Expansion? {
-        let line = text.lineRange(for: NSRange(location: cursor, length: 0))
-        let start = max(line.location, math.body.location)
-        guard start < cursor else { return nil }
-        let prefix = text.substring(with: NSRange(location: start, length: cursor - start)) as NSString
-        guard let matched = fraction.firstMatch(in: prefix as String, range: NSRange(location: 0, length: prefix.length)) else { return nil }
-        let numerator = matched.range(at: 1)
-        let denominator = matched.range(at: 2)
-        let first = ungroup(prefix.substring(with: numerator))
-        let second = denominator.location == NSNotFound ? "$1" : ungroup(prefix.substring(with: denominator))
-        let replacement = NSRange(location: start + numerator.location, length: cursor - start - numerator.location)
-        return Expansion(range: replacement, template: "\\frac{\(first)}{\(second)}$0")
+    private static let commandSuffix = try! NSRegularExpression(pattern: #"\\[A-Za-z]+$"#)
+
+    static func typedFraction(in text: NSString, context: TeXMathMap, selection: NSRange) -> FractionEdit? {
+        guard let math = context.mathBody(containing: selection) else { return nil }
+        if selection.length > 0 {
+            return FractionEdit(range: selection, numerator: text.substring(with: selection))
+        }
+        let (start, prefix) = fractionPrefix(in: text, math: math, cursor: selection.location)
+        guard let atom = parseAtomBackward(in: prefix, from: prefix.length) else { return nil }
+        let replacement = NSRange(location: start + atom.range.location, length: atom.range.length)
+        return FractionEdit(range: replacement, numerator: atom.numerator)
     }
 
-    private static func ungroup(_ value: String) -> String {
-        value.hasPrefix("(") && value.hasSuffix(")") ? String(value.dropFirst().dropLast()) : value
+    static func fractionOnTab(in text: NSString, math: TeXMathRegion, cursor: Int) -> FractionEdit? {
+        let (start, prefix) = fractionPrefix(in: text, math: math, cursor: cursor)
+        if prefix.length > 0, prefix.character(at: prefix.length - 1) == 47 {
+            guard let numerator = parseAtomBackward(in: prefix, from: prefix.length - 1) else { return nil }
+            let replacement = NSRange(location: start + numerator.range.location,
+                                      length: prefix.length - numerator.range.location)
+            return FractionEdit(range: replacement, numerator: numerator.numerator)
+        }
+        guard let denominator = parseAtomBackward(in: prefix, from: prefix.length) else { return nil }
+        let slashIndex = denominator.range.location - 1
+        guard slashIndex > 0, prefix.character(at: slashIndex) == 47,
+              let numerator = parseAtomBackward(in: prefix, from: slashIndex) else { return nil }
+        let replacement = NSRange(location: start + numerator.range.location,
+                                  length: prefix.length - numerator.range.location)
+        return FractionEdit(range: replacement, numerator: numerator.numerator, denominator: denominator.numerator)
+    }
+
+    private static func fractionPrefix(in text: NSString, math: TeXMathRegion, cursor: Int) -> (Int, NSString) {
+        let line = text.lineRange(for: NSRange(location: cursor, length: 0))
+        let start = max(line.location, math.body.location)
+        return (start, text.substring(with: NSRange(location: start, length: cursor - start)) as NSString)
+    }
+
+    private static func parseAtomBackward(in s: NSString, from end: Int) -> (range: NSRange, numerator: String)? {
+        guard end > 0, end <= s.length else { return nil }
+        var pos = end
+        var hasSuffix = false
+
+        while pos > 0 {
+            let last = s.character(at: pos - 1)
+            if last == 39 { // '\''
+                pos -= 1
+                hasSuffix = true
+                continue
+            }
+            var scriptArgStart: Int?
+            if last == 125 { // '}'
+                scriptArgStart = matchingDelimiter(in: s, closeAt: pos - 1, open: 123, close: 125)
+            } else if let cmdStart = trailingCommandStart(in: s, before: pos) {
+                scriptArgStart = cmdStart
+            } else {
+                let seq = s.rangeOfComposedCharacterSequence(at: pos - 1)
+                if let ch = s.substring(with: seq).first,
+                   !ch.isWhitespace,
+                   !["(", ")", "[", "]", "{", "}", "/", "\\", "$", "&", "+", "-", "=", ","].contains(ch) {
+                    scriptArgStart = seq.location
+                }
+            }
+            if let argStart = scriptArgStart, argStart > 0 {
+                let op = s.character(at: argStart - 1)
+                if (op == 95 || op == 94) && !TeXStructure.isEscaped(in: s, at: argStart - 1) { // '_' or '^'
+                    pos = argStart - 1
+                    hasSuffix = true
+                    continue
+                }
+            }
+            break
+        }
+
+        guard pos > 0 else { return nil }
+        var baseStart: Int?
+        var shouldUngroup = false
+
+        let last = s.character(at: pos - 1)
+        if last == 41 || last == 93 || last == 125 { // ')', ']', '}'
+            let openChar: unichar = last == 41 ? 40 : (last == 93 ? 91 : 123)
+            if let openIndex = matchingDelimiter(in: s, closeAt: pos - 1, open: openChar, close: last) {
+                if last != 125,
+                   openIndex >= 5,
+                   s.substring(with: NSRange(location: openIndex - 5, length: 5)) == "\\left",
+                   !TeXStructure.isEscaped(in: s, at: openIndex - 5),
+                   pos >= 7,
+                   s.substring(with: NSRange(location: pos - 7, length: 6)) == "\\right",
+                   !TeXStructure.isEscaped(in: s, at: pos - 7) {
+                    baseStart = openIndex - 5
+                } else if last == 125 {
+                    var scan = openIndex
+                    while scan > 0 {
+                        let prev = s.character(at: scan - 1)
+                        if prev == 125, let prevOpen = matchingDelimiter(in: s, closeAt: scan - 1, open: 123, close: 125) {
+                            scan = prevOpen
+                        } else if prev == 93, let prevOpen = matchingDelimiter(in: s, closeAt: scan - 1, open: 91, close: 93) {
+                            scan = prevOpen
+                        } else {
+                            break
+                        }
+                    }
+                    if let cmdStart = trailingCommandStart(in: s, before: scan) {
+                        baseStart = cmdStart
+                    } else {
+                        baseStart = openIndex
+                        shouldUngroup = !hasSuffix
+                    }
+                } else if last == 41 {
+                    var fnEnd = openIndex
+                    while fnEnd > 0, s.character(at: fnEnd - 1) == 39 { fnEnd -= 1 }
+                    if let cmdStart = trailingCommandStart(in: s, before: fnEnd) {
+                        baseStart = cmdStart
+                    } else if fnEnd > 0,
+                              let ch = s.substring(with: s.rangeOfComposedCharacterSequence(at: fnEnd - 1)).first,
+                              ch.isLetter,
+                              let wordStart = trailingWordOrNumberStart(in: s, before: fnEnd) {
+                        baseStart = wordStart
+                    } else {
+                        baseStart = openIndex
+                        shouldUngroup = !hasSuffix
+                    }
+                } else {
+                    baseStart = openIndex
+                }
+            }
+        } else if let cmdStart = trailingCommandStart(in: s, before: pos) {
+            baseStart = cmdStart
+        } else if let wordStart = trailingWordOrNumberStart(in: s, before: pos) {
+            baseStart = wordStart
+        }
+
+        guard let start = baseStart else { return nil }
+        let fullRange = NSRange(location: start, length: end - start)
+        let raw = s.substring(with: fullRange)
+        let numerator = shouldUngroup ? String(raw.dropFirst().dropLast()) : raw
+        return (fullRange, numerator)
+    }
+
+    private static func matchingDelimiter(in s: NSString, closeAt closeIndex: Int, open: unichar, close: unichar) -> Int? {
+        var depth = 1
+        var i = closeIndex - 1
+        while i >= 0 {
+            let ch = s.character(at: i)
+            if ch == close, !TeXStructure.isEscaped(in: s, at: i) {
+                depth += 1
+            } else if ch == open, !TeXStructure.isEscaped(in: s, at: i) {
+                depth -= 1
+                if depth == 0 { return i }
+            }
+            i -= 1
+        }
+        return nil
+    }
+
+    private static func trailingCommandStart(in s: NSString, before end: Int) -> Int? {
+        let prefix = s.substring(to: end)
+        guard let match = commandSuffix.firstMatch(in: prefix, range: NSRange(location: 0, length: end)) else { return nil }
+        let start = match.range.location
+        return TeXStructure.isEscaped(in: s, at: start) ? nil : start
+    }
+
+    private static func trailingWordOrNumberStart(in s: NSString, before end: Int) -> Int? {
+        var i = end
+        var hasChar = false
+        while i > 0 {
+            let seq = s.rangeOfComposedCharacterSequence(at: i - 1)
+            let token = s.substring(with: seq)
+            if let ch = token.first, ch.isLetter || ch.isNumber {
+                i = seq.location
+                hasChar = true
+                continue
+            }
+            if token == ".", hasChar, i < end, i > 1 {
+                let nextCh = s.substring(with: s.rangeOfComposedCharacterSequence(at: i)).first
+                let prevSeq = s.rangeOfComposedCharacterSequence(at: i - 2)
+                let prevCh = s.substring(with: prevSeq).first
+                if nextCh?.isNumber == true, prevCh?.isNumber == true {
+                    i = seq.location
+                    continue
+                }
+            }
+            break
+        }
+        guard hasChar else { return nil }
+        if i > 0, s.character(at: i - 1) == 92, !TeXStructure.isEscaped(in: s, at: i - 1) { return nil }
+        return i
     }
 
     static func tabOut(in code: NSString, region: TeXMathRegion, cursor: Int) -> Int? {
